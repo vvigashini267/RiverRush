@@ -1,0 +1,31 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: #e8f4f3;
+  color: #123b45;
+  font-family: system-ui, sans-serif;
+}
+
+.game {
+  width: min(100% - 2rem, 800px);
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 1rem;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 3px solid #123b45;
+  border-radius: 0.5rem;
+  background: #78c9c2;
+}
