@@ -15,14 +15,14 @@ if (!context) {
 let canvasWidth = 0;
 let canvasHeight = 0;
 
-function getShoreX(side, y, time) {
-  const isLeftBank = side === "left";
-  const baseX = canvasWidth * (isLeftBank ? 0.29 : 0.71);
-  const waveSize = Math.min(9, canvasWidth * 0.012);
+function getShoreY(side, x, time) {
+  const isTopBank = side === "top";
+  const baseY = canvasHeight * (isTopBank ? 0.25 : 0.75);
+  const waveSize = Math.min(10, canvasHeight * 0.018);
 
-  return baseX
-    + Math.sin(y * 0.018 + time * 0.0004 + (isLeftBank ? 0 : 2)) * waveSize
-    + Math.sin(y * 0.041 + time * 0.00025) * waveSize * 0.35;
+  return baseY
+    + Math.sin(x * 0.018 + time * 0.00035 + (isTopBank ? 0 : 2)) * waveSize
+    + Math.sin(x * 0.039 + time * 0.0002) * waveSize * 0.35;
 }
 
 function resizeCanvas() {
@@ -37,24 +37,25 @@ function resizeCanvas() {
 }
 
 function drawWater(time) {
-  const water = context.createLinearGradient(0, 0, canvasWidth, 0);
-  water.addColorStop(0, "#38b7c4");
-  water.addColorStop(0.5, "#178fae");
-  water.addColorStop(1, "#35b5c0");
+  const water = context.createLinearGradient(0, 0, canvasWidth, canvasHeight);
+  water.addColorStop(0, "#37b9c2");
+  water.addColorStop(0.5, "#168eaa");
+  water.addColorStop(1, "#31aeb8");
   context.fillStyle = water;
   context.fillRect(0, 0, canvasWidth, canvasHeight);
 
-  context.lineWidth = Math.max(1, canvasWidth * 0.002);
-  context.strokeStyle = "rgba(214, 249, 244, 0.25)";
-
-  for (let i = 0; i < 13; i += 1) {
-    const baseX = canvasWidth * (0.34 + i * 0.027);
-    const offset = (time * 0.025 + i * canvasHeight * 0.19) % (canvasHeight + 60) - 30;
+  context.lineWidth = Math.max(1, canvasWidth * 0.0025);
+  for (let i = 0; i < 15; i += 1) {
+    const baseX = canvasWidth * (0.04 + i * 0.066);
+    const offset = (time * 0.035 + i * canvasHeight * 0.17) % (canvasHeight + 50) - 25;
+    context.strokeStyle = i % 3 === 0
+      ? "rgba(221, 255, 247, 0.32)"
+      : "rgba(164, 235, 230, 0.2)";
 
     context.beginPath();
-    for (let step = 0; step <= 6; step += 1) {
-      const y = offset + step * (canvasHeight / 6);
-      const x = baseX + Math.sin(y * 0.025 + i) * Math.min(5, canvasWidth * 0.008);
+    for (let step = 0; step <= 8; step += 1) {
+      const y = offset + step * (canvasHeight / 8);
+      const x = baseX + Math.sin(y * 0.025 + i) * Math.min(7, canvasWidth * 0.01);
       if (step === 0) {
         context.moveTo(x, y);
       } else {
@@ -66,97 +67,113 @@ function drawWater(time) {
 }
 
 function drawBank(side, time) {
-  const isLeftBank = side === "left";
+  const isTopBank = side === "top";
   const points = [];
 
-  for (let y = 0; y < canvasHeight; y += 8) {
-    points.push(y);
+  for (let x = 0; x < canvasWidth; x += 8) {
+    points.push(x);
   }
-  points.push(canvasHeight);
+  points.push(canvasWidth);
 
-  const grassEdge = function (y) {
-    return getShoreX(side, y, time) + (isLeftBank ? -11 : 11);
+  const grassEdge = function (x) {
+    return getShoreY(side, x, time) + (isTopBank ? -9 : 9);
   };
-  const waterEdge = function (y) {
-    return getShoreX(side, y, time) + (isLeftBank ? 6 : -6);
+  const waterEdge = function (x) {
+    return getShoreY(side, x, time) + (isTopBank ? 7 : -7);
   };
 
   const grass = context.createLinearGradient(0, 0, canvasWidth, canvasHeight);
-  grass.addColorStop(0, "#63b94e");
-  grass.addColorStop(1, "#328542");
+  grass.addColorStop(0, isTopBank ? "#76c957" : "#62b84d");
+  grass.addColorStop(1, isTopBank ? "#388b49" : "#327f43");
   context.fillStyle = grass;
   context.beginPath();
-  if (isLeftBank) {
+  if (isTopBank) {
     context.moveTo(0, 0);
-    context.lineTo(grassEdge(0), 0);
-    points.forEach(function (y) {
-      context.lineTo(grassEdge(y), y);
+    context.lineTo(canvasWidth, 0);
+    context.lineTo(canvasWidth, grassEdge(canvasWidth));
+    points.slice().reverse().forEach(function (x) {
+      context.lineTo(x, grassEdge(x));
     });
-    context.lineTo(0, canvasHeight);
+    context.lineTo(0, grassEdge(0));
   } else {
-    context.moveTo(canvasWidth, 0);
-    context.lineTo(grassEdge(0), 0);
-    points.forEach(function (y) {
-      context.lineTo(grassEdge(y), y);
-    });
+    context.moveTo(0, canvasHeight);
     context.lineTo(canvasWidth, canvasHeight);
+    context.lineTo(canvasWidth, grassEdge(canvasWidth));
+    points.slice().reverse().forEach(function (x) {
+      context.lineTo(x, grassEdge(x));
+    });
+    context.lineTo(0, grassEdge(0));
   }
   context.closePath();
   context.fill();
 
   context.fillStyle = "#d9c27b";
   context.beginPath();
-  context.moveTo(grassEdge(0), 0);
+  context.moveTo(0, grassEdge(0));
   points.forEach(function (y) {
-    context.lineTo(grassEdge(y), y);
+    context.lineTo(y, grassEdge(y));
   });
   points.slice().reverse().forEach(function (y) {
-    context.lineTo(waterEdge(y), y);
+    context.lineTo(y, waterEdge(y));
   });
   context.closePath();
   context.fill();
 
-  const tuftCount = 46;
   const scale = Math.max(0.65, Math.min(1.2, canvasWidth / 600));
-  context.lineWidth = 1.4 * scale;
-  for (let i = 0; i < tuftCount; i += 1) {
-    const y = (i * 67 + 19) % Math.max(1, canvasHeight);
-    const bankWidth = Math.max(1, canvasWidth * 0.22);
-    const x = isLeftBank
-      ? (i * 43 + 17) % bankWidth
-      : canvasWidth - ((i * 47 + 23) % bankWidth);
-    const innerEdge = grassEdge(y);
-    if ((isLeftBank && x > innerEdge - 16) || (!isLeftBank && x < innerEdge + 16)) {
+  for (let i = 0; i < 36; i += 1) {
+    const x = (i * 131 + 47) % Math.max(1, canvasWidth);
+    const landDepth = canvasHeight * 0.13;
+    const y = isTopBank
+      ? canvasHeight * 0.045 + ((i * 37) % Math.max(1, landDepth))
+      : canvasHeight * 0.825 + ((i * 41) % Math.max(1, landDepth));
+
+    if (i % 6 === 0) {
+      context.fillStyle = "#806d54";
+      context.beginPath();
+      context.ellipse(x, y, 5 * scale, 3 * scale, -0.2, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "rgba(224, 211, 165, 0.55)";
+      context.beginPath();
+      context.ellipse(x - scale, y - scale, 2 * scale, scale, -0.2, 0, Math.PI * 2);
+      context.fill();
       continue;
     }
 
-    context.strokeStyle = i % 2 === 0 ? "#2f783d" : "#86c95b";
+    context.lineWidth = 1.4 * scale;
+    context.strokeStyle = i % 2 === 0 ? "#2f783d" : "#9bd66a";
     context.beginPath();
     context.moveTo(x, y);
     context.lineTo(x - 3 * scale, y - 6 * scale);
     context.moveTo(x, y);
     context.lineTo(x + 2 * scale, y - 8 * scale);
     context.stroke();
+
+    if (i % 7 === 0) {
+      context.fillStyle = "#f3d66f";
+      context.beginPath();
+      context.arc(x + 2 * scale, y - 8 * scale, 2 * scale, 0, Math.PI * 2);
+      context.fill();
+    }
   }
 
-  const labelWidth = Math.min(canvasWidth * 0.28, 160);
+  const labelWidth = Math.min(canvasWidth * 0.3, 170);
   const labelHeight = Math.max(22, canvasHeight * 0.055);
-  const labelX = isLeftBank ? canvasWidth * 0.14 - labelWidth / 2 : canvasWidth * 0.86 - labelWidth / 2;
-  const labelY = canvasHeight * 0.5 - labelHeight / 2;
+  const labelX = (canvasWidth - labelWidth) / 2;
+  const labelY = isTopBank ? canvasHeight * 0.11 : canvasHeight * 0.89 - labelHeight;
   context.fillStyle = "rgba(24, 82, 48, 0.82)";
   context.fillRect(labelX, labelY, labelWidth, labelHeight);
   context.fillStyle = "#f4f4cf";
   context.font = `bold ${canvasWidth < 420 ? 9 : 13}px system-ui, sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(isLeftBank ? "START" : "DESTINATION", labelX + labelWidth / 2, labelY + labelHeight / 2);
+  context.fillText(isTopBank ? "DESTINATION" : "START", labelX + labelWidth / 2, labelY + labelHeight / 2);
 }
 
 function render(time) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
-  drawBank("left", time);
-  drawBank("right", time);
+  drawBank("top", time);
+  drawBank("bottom", time);
   window.requestAnimationFrame(render);
 }
 
