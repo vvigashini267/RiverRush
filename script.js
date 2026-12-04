@@ -12,6 +12,12 @@ if (!context) {
   throw new Error("This browser does not support the canvas required by River Rush.");
 }
 
+const soundToggle = document.querySelector("#sound-toggle");
+
+if (!(soundToggle instanceof HTMLButtonElement)) {
+  throw new Error("The River Rush sound control was not found.");
+}
+
 let canvasWidth = 0;
 let canvasHeight = 0;
 
@@ -114,6 +120,13 @@ const powerUpSpawnDelayMaximum = 10500;
 let nextPowerUpSpawnAt = null;
 let powerUpMessage = "";
 let powerUpMessageUntil = 0;
+let soundEnabled = true;
+let audioUnavailable = false;
+let audioContext = null;
+let masterGain = null;
+let waterGain = null;
+let ambienceGain = null;
+let ambientAudioPlaying = false;
 const safeZones = [
   { x: 0.34, y: 0.32, width: 170, height: 80 },
   { x: 0.66, y: 0.68, width: 170, height: 80 }
@@ -130,6 +143,157 @@ function getObstacleHalfExtents(obstacle, scale) {
 
 function randomBetween(minimum, maximum) {
   return minimum + Math.random() * (maximum - minimum);
+}
+
+function updateSoundControl() {
+  soundToggle.textContent = audioUnavailable
+    ? "Sound unavailable"
+    : `Sound: ${soundEnabled ? "ON" : "OFF"}`;
+  soundToggle.setAttribute("aria-pressed", String(soundEnabled && !audioUnavailable));
+  soundToggle.disabled = audioUnavailable;
+}
+
+function updateAmbientAudio() {
+  if (!audioContext || !waterGain || !ambienceGain) {
+    return;
+  }
+
+  const shouldPlay = gameTimerRunning && lives > 0;
+  if (shouldPlay === ambientAudioPlaying) {
+    return;
+  }
+
+  ambientAudioPlaying = shouldPlay;
+  const now = audioContext.currentTime;
+  waterGain.gain.setTargetAtTime(shouldPlay ? 0.18 : 0, now, 0.5);
+  ambienceGain.gain.setTargetAtTime(shouldPlay ? 1 : 0, now, 0.8);
+}
+
+function initializeAudio() {
+  if (audioContext) {
+    return;
+  }
+
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    audioUnavailable = true;
+    updateSoundControl();
+    return;
+  }
+
+  audioContext = new AudioContextConstructor();
+  masterGain = audioContext.createGain();
+  masterGain.gain.value = soundEnabled ? 0.65 : 0;
+  masterGain.connect(audioContext.destination);
+
+  const noiseBuffer = audioContext.createBuffer(
+    1,
+    audioContext.sampleRate * 2,
+    audioContext.sampleRate
+  );
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let index = 0; index < noiseData.length; index += 1) {
+    noiseData[index] = Math.random() * 2 - 1;
+  }
+
+  const waterSource = audioContext.createBufferSource();
+  waterSource.buffer = noiseBuffer;
+  waterSource.loop = true;
+  const waterHighPass = audioContext.createBiquadFilter();
+  waterHighPass.type = "highpass";
+  waterHighPass.frequency.value = 100;
+  const waterLowPass = audioContext.createBiquadFilter();
+  waterLowPass.type = "lowpass";
+  waterLowPass.frequency.value = 900;
+  waterGain = audioContext.createGain();
+  waterGain.gain.value = 0;
+  waterSource.connect(waterHighPass);
+  waterHighPass.connect(waterLowPass);
+  waterLowPass.connect(waterGain);
+  waterGain.connect(masterGain);
+  waterSource.start();
+
+  ambienceGain = audioContext.createGain();
+  ambienceGain.gain.value = 0;
+  ambienceGain.connect(masterGain);
+  [
+    { frequency: 110, volume: 0.025 },
+    { frequency: 164.81, volume: 0.016 }
+  ].forEach(function (voice) {
+    const oscillator = audioContext.createOscillator();
+    const voiceGain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = voice.frequency;
+    voiceGain.gain.value = voice.volume;
+    oscillator.connect(voiceGain);
+    voiceGain.connect(ambienceGain);
+    oscillator.start();
+  });
+
+  updateAmbientAudio();
+}
+
+function startAudioAfterInteraction() {
+  if (!soundEnabled || audioUnavailable) {
+    return;
+  }
+
+  initializeAudio();
+  if (audioContext && audioContext.state === "suspended") {
+    audioContext.resume().catch(function (error) {
+      console.warn("River Rush audio could not start:", error);
+    });
+  }
+  updateAmbientAudio();
+}
+
+function setSoundEnabled(enabled) {
+  soundEnabled = enabled;
+  if (soundEnabled) {
+    startAudioAfterInteraction();
+  } else if (masterGain && audioContext) {
+    masterGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.04);
+  }
+  updateSoundControl();
+}
+
+function playTone(frequency, startTime, duration, waveform, volume, endFrequency) {
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startTime + duration);
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(volume, startTime + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.02);
+}
+
+function playSoundEffect(effect) {
+  if (!soundEnabled || !audioContext || !masterGain) {
+    return;
+  }
+
+  const startTime = audioContext.currentTime + 0.005;
+  if (effect === "powerUp") {
+    playTone(660, startTime, 0.16, "sine", 0.12, 880);
+    playTone(880, startTime + 0.08, 0.2, "triangle", 0.1, 1047);
+  } else if (effect === "collision") {
+    playTone(150, startTime, 0.2, "triangle", 0.15, 75);
+  } else if (effect === "lifeLost") {
+    playTone(520, startTime, 0.34, "sawtooth", 0.12, 180);
+  } else if (effect === "crossing") {
+    playTone(523, startTime, 0.2, "sine", 0.1, 659);
+    playTone(659, startTime + 0.09, 0.2, "sine", 0.1, 784);
+    playTone(784, startTime + 0.18, 0.28, "triangle", 0.11, 1047);
+  } else if (effect === "levelUp") {
+    playTone(659, startTime, 0.2, "sine", 0.1, 784);
+    playTone(784, startTime + 0.1, 0.2, "sine", 0.1, 988);
+    playTone(988, startTime + 0.2, 0.3, "triangle", 0.12, 1175);
+  }
 }
 
 function getRandomObstacle() {
@@ -296,6 +460,7 @@ function trySpawnPowerUp() {
 
 function activatePowerUp(type, time) {
   activePowerUps[type] = powerUpDefinitions[type].duration;
+  playSoundEffect("powerUp");
   powerUpMessage = type === "shield"
     ? "SHIELD COLLECTED!"
     : type === "speedBoost"
@@ -418,8 +583,16 @@ window.addEventListener("keydown", function (event) {
     event.preventDefault();
     pressedKeys.add(key);
     startGameTimer();
+    startAudioAfterInteraction();
   }
 });
+
+soundToggle.addEventListener("click", function () {
+  if (!audioUnavailable) {
+    setSoundEnabled(!soundEnabled);
+  }
+});
+updateSoundControl();
 
 window.addEventListener("keyup", function (event) {
   pressedKeys.delete(event.key.toLowerCase());
@@ -905,6 +1078,7 @@ function detectPlayerObstacleCollision() {
 function updateCollisionResponse(time) {
   player.isColliding = detectPlayerObstacleCollision();
   if (player.isColliding && !collisionWasActive) {
+    playSoundEffect("collision");
     player.collisionSlowRemaining = 0.7;
     player.collisionFlashUntil = time + 700;
     if (lives > 0 && activePowerUps.shield > 0) {
@@ -918,6 +1092,7 @@ function updateCollisionResponse(time) {
     } else if (lives > 0 && player.damageRecoveryRemaining <= 0) {
       lives -= 1;
       player.damageRecoveryRemaining = damageRecoveryDuration;
+      playSoundEffect("lifeLost");
     }
   }
   collisionWasActive = player.isColliding;
@@ -1139,6 +1314,7 @@ function beginNextLevel(time) {
     : null;
   powerUpMessage = "";
   powerUpMessageUntil = 0;
+  playSoundEffect("levelUp");
 }
 
 function updateRiverCrossing(time) {
@@ -1163,6 +1339,7 @@ function updateRiverCrossing(time) {
   const destinationLandEdge = getShoreY("top", centerX, time) - 9;
   if (playerBottom <= destinationLandEdge) {
     riverCrossed = true;
+    playSoundEffect("crossing");
     score += riverCrossingPoints;
     currentLevel += 1;
     levelStartMessageUntil = 0;
@@ -1494,6 +1671,7 @@ function render(time) {
   updateCollisionResponse(time);
   updateRiverCrossing(time);
   updateGameTimer(time);
+  updateAmbientAudio();
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
