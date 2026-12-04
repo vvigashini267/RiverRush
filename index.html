@@ -35,6 +35,19 @@
             <button id="resume-button" class="resume-button" type="button">RESUME</button>
           </div>
         </section>
+        <section id="game-over-screen" class="game-over-screen" aria-labelledby="game-over-title" hidden>
+          <div class="game-over-content">
+            <h2 id="game-over-title">GAME OVER</h2>
+            <dl class="final-stats">
+              <div><dt>Final score</dt><dd id="final-score">0</dd></div>
+              <div><dt>Level reached</dt><dd id="final-level">1</dd></div>
+              <div><dt>Time played</dt><dd id="final-time">00:00</dd></div>
+            </dl>
+            <button id="play-again-button" class="play-again-button" type="button">
+              PLAY AGAIN
+            </button>
+          </div>
+        </section>
       </div>
       <div class="game-controls">
         <button id="pause-toggle" class="pause-toggle" type="button" hidden>PAUSE</button>

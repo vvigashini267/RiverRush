@@ -18,6 +18,11 @@ const startButton = document.querySelector("#start-button");
 const pauseScreen = document.querySelector("#pause-screen");
 const pauseToggle = document.querySelector("#pause-toggle");
 const resumeButton = document.querySelector("#resume-button");
+const gameOverScreen = document.querySelector("#game-over-screen");
+const finalScore = document.querySelector("#final-score");
+const finalLevel = document.querySelector("#final-level");
+const finalTime = document.querySelector("#final-time");
+const playAgainButton = document.querySelector("#play-again-button");
 
 if (!(soundToggle instanceof HTMLButtonElement)) {
   throw new Error("The River Rush sound control was not found.");
@@ -31,6 +36,15 @@ if (
   || !(resumeButton instanceof HTMLButtonElement)
 ) {
   throw new Error("The River Rush pause screen controls were not found.");
+}
+if (
+  !(gameOverScreen instanceof HTMLElement)
+  || !(finalScore instanceof HTMLElement)
+  || !(finalLevel instanceof HTMLElement)
+  || !(finalTime instanceof HTMLElement)
+  || !(playAgainButton instanceof HTMLButtonElement)
+) {
+  throw new Error("The River Rush game over controls were not found.");
 }
 
 let canvasWidth = 0;
@@ -117,6 +131,7 @@ let gameTimerStartedAt = null;
 let gameTimerRunning = false;
 let gameStarted = false;
 let gamePaused = false;
+let gameOver = false;
 let pauseStartedAt = null;
 let totalPausedDuration = 0;
 const damageRecoveryDuration = 1.5;
@@ -564,6 +579,38 @@ function updateGameTimer(time) {
   }
 }
 
+function formatElapsedTime(seconds) {
+  const totalSeconds = Math.floor(seconds);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const remainingSeconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${remainingSeconds}`;
+}
+
+function endGame() {
+  if (gameOver || lives > 0) {
+    return;
+  }
+
+  gameOver = true;
+  gamePaused = false;
+  gameTimerRunning = false;
+  pauseStartedAt = null;
+  pressedKeys.clear();
+  pauseScreen.hidden = true;
+  pauseToggle.hidden = true;
+  finalScore.textContent = String(score);
+  finalLevel.textContent = `Level ${currentLevel}`;
+  finalTime.textContent = formatElapsedTime(elapsedGameSeconds);
+  gameOverScreen.hidden = false;
+  updateAmbientAudio();
+  if (audioContext && audioContext.state === "running") {
+    audioContext.suspend().catch(function (error) {
+      console.warn("River Rush audio could not stop:", error);
+    });
+  }
+  playAgainButton.focus();
+}
+
 function getLevelTheme() {
   return levelThemes[(currentLevel - 1) % levelThemes.length];
 }
@@ -601,6 +648,13 @@ function getCurrentChangeInterval() {
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
+  if (gameStarted && gameOver) {
+    if (movementKeys.has(key) || key === "p" || key === "escape") {
+      event.preventDefault();
+    }
+    return;
+  }
+
   if (gameStarted && (key === "p" || key === "escape")) {
     event.preventDefault();
     if (!event.repeat) {
@@ -627,7 +681,7 @@ function getGameTime(time) {
 }
 
 function pauseGame() {
-  if (!gameStarted || gamePaused) {
+  if (!gameStarted || gamePaused || gameOver) {
     return;
   }
 
@@ -648,7 +702,7 @@ function pauseGame() {
 }
 
 function resumeGame() {
-  if (!gamePaused) {
+  if (!gamePaused || gameOver) {
     return;
   }
 
@@ -687,9 +741,66 @@ function startGame() {
   updateAmbientAudio();
 }
 
+function restartGame() {
+  if (!gameOver) {
+    return;
+  }
+
+  gameOver = false;
+  gamePaused = false;
+  gameStarted = true;
+  gameOverScreen.hidden = true;
+  pauseScreen.hidden = true;
+  startScreen.hidden = true;
+  pauseToggle.hidden = false;
+  pressedKeys.clear();
+
+  lives = 3;
+  score = 0;
+  currentLevel = 1;
+  elapsedGameSeconds = 0;
+  gameTimerStartedAt = null;
+  gameTimerRunning = false;
+  pauseStartedAt = null;
+  totalPausedDuration = 0;
+  riverCrossed = false;
+  nextLevelStartsAt = null;
+  levelStartMessageUntil = 0;
+  currentDirection = 1;
+  currentChangedAt = null;
+  currentStrengthIndex = 1;
+  currentStrengthChangedAt = null;
+  currentFlowSpeed = 0;
+  currentFlowOffset = 0;
+  player.currentDrift = 0;
+  player.isColliding = false;
+  player.collisionSlowRemaining = 0;
+  player.collisionFlashUntil = 0;
+  player.isInSafeZone = false;
+  player.safeZoneIndex = -1;
+  player.damageRecoveryRemaining = 0;
+  collisionWasActive = false;
+  activePowerUps.shield = 0;
+  activePowerUps.speedBoost = 0;
+  activePowerUps.currentProtection = 0;
+  powerUps.length = 0;
+  nextPowerUpSpawnAt = null;
+  powerUpMessage = "";
+  powerUpMessageUntil = 0;
+  obstacles.length = 0;
+  positionPlayerAtStart();
+  generateObstacles();
+  previousFrameTime = null;
+  startGameTimer();
+  startAudioAfterInteraction();
+  updateAmbientAudio();
+  pauseToggle.focus();
+}
+
 startButton.addEventListener("click", startGame);
 pauseToggle.addEventListener("click", pauseGame);
 resumeButton.addEventListener("click", resumeGame);
+playAgainButton.addEventListener("click", restartGame);
 
 soundToggle.addEventListener("click", function () {
   if (!audioUnavailable) {
@@ -1101,9 +1212,6 @@ function drawGameTimer() {
   const badgeX = (canvasWidth - badgeWidth) / 2;
   const badgeY = 4;
   const centerY = badgeY + badgeHeight / 2;
-  const totalSeconds = Math.floor(elapsedGameSeconds);
-  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
-  const seconds = String(totalSeconds % 60).padStart(2, "0");
 
   context.fillStyle = "rgba(8, 58, 79, 0.82)";
   context.beginPath();
@@ -1121,7 +1229,7 @@ function drawGameTimer() {
 
   context.font = `bold ${Math.max(8, 12 * badgeScale)}px system-ui, sans-serif`;
   context.textAlign = "right";
-  context.fillText(`${minutes}:${seconds}`, badgeX + badgeWidth - 8 * badgeScale, centerY);
+  context.fillText(formatElapsedTime(elapsedGameSeconds), badgeX + badgeWidth - 8 * badgeScale, centerY);
 }
 
 function updateObstacles(deltaSeconds) {
@@ -1769,6 +1877,12 @@ function render(time) {
     return;
   }
 
+  if (gameOver) {
+    previousFrameTime = time;
+    window.requestAnimationFrame(render);
+    return;
+  }
+
   if (gamePaused) {
     previousFrameTime = time;
     window.requestAnimationFrame(render);
@@ -1789,6 +1903,11 @@ function render(time) {
   updateCollisionResponse(gameTime);
   updateRiverCrossing(gameTime);
   updateGameTimer(gameTime);
+  if (lives === 0) {
+    endGame();
+    window.requestAnimationFrame(render);
+    return;
+  }
   updateAmbientAudio();
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
