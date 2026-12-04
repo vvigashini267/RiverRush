@@ -266,68 +266,72 @@ function drawCurrentArrows() {
 }
 
 function drawCurrentIndicator() {
-  const indicatorWidth = Math.min(canvasWidth * 0.78, 250);
-  const showStatus = player.isInSafeZone || riverCrossed || lives === 0;
-  const indicatorHeight = showStatus
-    ? Math.min(70, Math.max(58, canvasHeight * 0.26))
-    : Math.min(54, Math.max(42, canvasHeight * 0.18));
-  const indicatorX = (canvasWidth - indicatorWidth) / 2;
-  const indicatorY = (canvasHeight - indicatorHeight) / 2;
-  const directionY = indicatorY + indicatorHeight * (showStatus ? 0.25 : 0.36);
-  const strengthY = indicatorY + indicatorHeight * (showStatus ? 0.53 : 0.72);
+  const destinationLabelWidth = Math.min(canvasWidth * 0.3, 170);
+  const destinationLabelX = (canvasWidth - destinationLabelWidth) / 2;
+  const leftX = 8;
+  const rightX = destinationLabelX + destinationLabelWidth + 8;
+  const leftWidth = destinationLabelX - leftX - 8;
+  const rightWidth = canvasWidth - rightX - 8;
+  const hasTerminalStatus = lives === 0 || riverCrossed;
+  const statusText = lives === 0
+    ? "NO LIVES REMAINING"
+    : riverCrossed
+      ? "RIVER CROSSED!"
+      : player.isInSafeZone
+        ? "SAFE ZONE"
+        : "";
+  const lines = [
+    currentDirection > 0 ? "CURRENT: RIGHT" : "CURRENT: LEFT",
+    `STRENGTH: ${currentStrengthLevels[currentStrengthIndex].label}`
+  ];
+  if (statusText) {
+    lines.push(statusText);
+  }
+
+  const playerCenterX = player.x + player.width * Math.min(canvasWidth / 800, canvasHeight / 600) / 2;
+  const placeRight = (player.isInSafeZone && player.safeZoneIndex === 0)
+    || (hasTerminalStatus && playerCenterX < canvasWidth / 2);
+  const indicatorX = placeRight ? rightX : leftX;
+  const indicatorWidth = Math.min(220, placeRight ? rightWidth : leftWidth);
+  const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
+  const lineHeight = Math.max(10, Math.min(18, canvasWidth * 0.024));
+  const padding = Math.max(4, Math.min(5, canvasWidth * 0.015));
+  const indicatorHeight = lines.length * lineHeight + padding * 2;
+  const indicatorY = 4 + badgeHeight + 4;
+  const textWidth = indicatorWidth - padding * 2;
 
   context.fillStyle = "rgba(8, 58, 79, 0.82)";
   context.beginPath();
-  context.roundRect(indicatorX, indicatorY, indicatorWidth, indicatorHeight, indicatorHeight / 2);
+  context.roundRect(indicatorX, indicatorY, indicatorWidth, indicatorHeight, 8);
   context.fill();
   context.strokeStyle = "rgba(219, 251, 245, 0.8)";
-  context.lineWidth = 1.5;
+  context.lineWidth = 1;
   context.stroke();
 
-  const arrowX = indicatorX + indicatorHeight * 0.68;
-  const arrowSize = indicatorHeight * 0.2;
-  context.strokeStyle = "#e7fffb";
-  context.lineWidth = Math.max(1.5, indicatorHeight * 0.07);
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  context.beginPath();
-  context.moveTo(arrowX - currentDirection * arrowSize, directionY);
-  context.lineTo(arrowX + currentDirection * arrowSize, directionY);
-  context.moveTo(arrowX + currentDirection * arrowSize * 0.25, directionY - arrowSize * 0.7);
-  context.lineTo(arrowX + currentDirection * arrowSize, directionY);
-  context.lineTo(arrowX + currentDirection * arrowSize * 0.25, directionY + arrowSize * 0.7);
-  context.stroke();
-
-  context.fillStyle = "#f1fffc";
-  const directionFontSize = Math.min(14, Math.max(9, indicatorWidth * 0.06));
-  context.font = `bold ${directionFontSize}px system-ui, sans-serif`;
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.fillText(
-    currentDirection > 0 ? "CURRENT: RIGHT" : "CURRENT: LEFT",
-    indicatorX + indicatorHeight * 1.2,
-    directionY
-  );
-  context.fillStyle = "rgba(241, 255, 252, 0.86)";
-  context.font = `600 ${Math.max(8, directionFontSize * 0.78)}px system-ui, sans-serif`;
-  context.fillText(
-    `STRENGTH: ${currentStrengthLevels[currentStrengthIndex].label}`,
-    indicatorX + indicatorHeight * 1.2,
-    strengthY
-  );
-  if (showStatus) {
-    context.fillStyle = lives === 0 ? "#ff9c8c" : riverCrossed ? "#ffe28a" : "#b9f17e";
-    context.font = `bold ${Math.max(8, directionFontSize * 0.72)}px system-ui, sans-serif`;
-    context.fillText(
-      lives === 0
-        ? "NO LIVES REMAINING"
+  lines.forEach(function (line, index) {
+    let fontSize = Math.min(14, Math.max(9, canvasWidth * 0.02));
+    context.font = `${index === 0 ? "bold" : "600"} ${fontSize}px system-ui, sans-serif`;
+    while (context.measureText(line).width > textWidth && fontSize > 7) {
+      fontSize -= 0.5;
+      context.font = `${index === 0 ? "bold" : "600"} ${fontSize}px system-ui, sans-serif`;
+    }
+
+    context.fillStyle = index < 2
+      ? "#f1fffc"
+      : lives === 0
+        ? "#ff9c8c"
         : riverCrossed
-          ? "RIVER CROSSED!"
-          : "SAFE ZONE: CURRENT OFF",
-      indicatorX + indicatorHeight * 1.2,
-      indicatorY + indicatorHeight * 0.81
+          ? "#ffe28a"
+          : "#b9f17e";
+    context.fillText(
+      line,
+      indicatorX + padding,
+      indicatorY + padding + lineHeight * (index + 0.5),
+      textWidth
     );
-  }
+  });
 }
 
 function drawLives() {
