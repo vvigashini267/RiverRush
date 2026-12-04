@@ -626,9 +626,14 @@ function endGame() {
   gameOverScreen.hidden = false;
   updateAmbientAudio();
   if (audioContext && audioContext.state === "running") {
-    audioContext.suspend().catch(function (error) {
-      console.warn("River Rush audio could not stop:", error);
-    });
+    const gameOverAudioContext = audioContext;
+    window.setTimeout(function () {
+      if (gameOver && gameOverAudioContext.state === "running") {
+        gameOverAudioContext.suspend().catch(function (error) {
+          console.warn("River Rush audio could not stop:", error);
+        });
+      }
+    }, 400);
   }
   playAgainButton.focus();
 }
@@ -669,7 +674,7 @@ function getLevelTheme() {
 }
 
 function getDifficultyLabel() {
-  if (currentLevel >= 6) {
+  if (currentLevel >= finalRiverLevel) {
     return "HARD";
   }
   if (currentLevel >= 3) {
@@ -792,6 +797,7 @@ function startGame() {
   startGameTimer();
   startAudioAfterInteraction();
   updateAmbientAudio();
+  window.requestAnimationFrame(render);
 }
 
 function restartGame() {
@@ -850,6 +856,7 @@ function restartGame() {
   startAudioAfterInteraction();
   updateAmbientAudio();
   pauseToggle.focus();
+  window.requestAnimationFrame(render);
 }
 
 startButton.addEventListener("click", startGame);
@@ -932,6 +939,8 @@ function positionPlayerAtStart() {
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
   const pixelRatio = window.devicePixelRatio || 1;
+  const previousWidth = canvasWidth;
+  const previousHeight = canvasHeight;
 
   canvasWidth = bounds.width;
   canvasHeight = bounds.height;
@@ -939,7 +948,26 @@ function resizeCanvas() {
   canvas.height = Math.round(bounds.height * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
-  positionPlayerAtStart();
+  if (previousWidth <= 0 || previousHeight <= 0) {
+    positionPlayerAtStart();
+    return;
+  }
+
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  player.x = Math.max(
+    0,
+    Math.min(canvasWidth - player.width * scale, player.x * canvasWidth / previousWidth)
+  );
+  player.y = Math.max(
+    0,
+    Math.min(
+      canvasHeight - (player.height + 6) * scale,
+      player.y * canvasHeight / previousHeight
+    )
+  );
+  if (gameStarted && gamePaused && pauseStartedAt !== null) {
+    drawGameScene(getGameTime(pauseStartedAt));
+  }
 }
 
 function drawWater(time) {
@@ -1931,17 +1959,31 @@ function updatePlayer(deltaSeconds, time) {
   player.y = Math.max(0, Math.min(maxY, player.y + verticalDistance));
 }
 
+function drawGameScene(time) {
+  context.clearRect(0, 0, canvasWidth, canvasHeight);
+  drawWater(time);
+  drawCurrentArrows();
+  drawBank("top", time);
+  drawBank("bottom", time);
+  drawObstacles();
+  drawPowerUps(time);
+  drawSafeZones();
+  drawLives();
+  drawScore();
+  drawGameTimer();
+  drawCurrentIndicator(time);
+  drawPlayer(time);
+  drawPowerUpHUD(time);
+}
+
 function render(time) {
   if (!gameStarted) {
     previousFrameTime = time;
-    context.clearRect(0, 0, canvasWidth, canvasHeight);
-    window.requestAnimationFrame(render);
     return;
   }
 
   if (gameOver || gameWon) {
     previousFrameTime = time;
-    window.requestAnimationFrame(render);
     return;
   }
 
@@ -1966,35 +2008,19 @@ function render(time) {
   updateRiverCrossing(gameTime);
   if (gameWon) {
     previousFrameTime = time;
-    window.requestAnimationFrame(render);
     return;
   }
 
   updateGameTimer(gameTime);
   if (lives === 0) {
     endGame();
-    window.requestAnimationFrame(render);
     return;
   }
   updateAmbientAudio();
 
-  context.clearRect(0, 0, canvasWidth, canvasHeight);
-  drawWater(gameTime);
-  drawCurrentArrows();
-  drawBank("top", gameTime);
-  drawBank("bottom", gameTime);
-  drawObstacles();
-  drawPowerUps(gameTime);
-  drawSafeZones();
-  drawLives();
-  drawScore();
-  drawGameTimer();
-  drawCurrentIndicator(gameTime);
-  drawPlayer(gameTime);
-  drawPowerUpHUD(gameTime);
+  drawGameScene(gameTime);
   window.requestAnimationFrame(render);
 }
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
-window.requestAnimationFrame(render);

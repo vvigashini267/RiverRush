@@ -301,6 +301,12 @@ h1 {
   letter-spacing: 0.06em;
 }
 
+.game-over-message {
+  margin: -0.25rem 0 0.5rem;
+  color: #ff9c8c;
+  font-weight: 700;
+}
+
 .final-stats {
   margin: 0 0 0.65rem;
 }
