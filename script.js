@@ -26,7 +26,8 @@ const player = {
   collisionSlowRemaining: 0,
   collisionFlashUntil: 0,
   isInSafeZone: false,
-  safeZoneIndex: -1
+  safeZoneIndex: -1,
+  damageRecoveryRemaining: 0
 };
 
 const pressedKeys = new Set();
@@ -56,6 +57,8 @@ let currentFlowOffset = 0;
 const currentStrengthChangeInterval = 4000;
 let collisionWasActive = false;
 let riverCrossed = false;
+let lives = 3;
+const damageRecoveryDuration = 1.5;
 const obstacles = [
   { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
   { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12, speed: -26 },
@@ -240,7 +243,7 @@ function drawCurrentArrows() {
 
 function drawCurrentIndicator() {
   const indicatorWidth = Math.min(canvasWidth * 0.78, 250);
-  const showStatus = player.isInSafeZone || riverCrossed;
+  const showStatus = player.isInSafeZone || riverCrossed || lives === 0;
   const indicatorHeight = showStatus
     ? Math.min(70, Math.max(58, canvasHeight * 0.26))
     : Math.min(54, Math.max(42, canvasHeight * 0.18));
@@ -289,13 +292,68 @@ function drawCurrentIndicator() {
     strengthY
   );
   if (showStatus) {
-    context.fillStyle = riverCrossed ? "#ffe28a" : "#b9f17e";
+    context.fillStyle = lives === 0 ? "#ff9c8c" : riverCrossed ? "#ffe28a" : "#b9f17e";
     context.font = `bold ${Math.max(8, directionFontSize * 0.72)}px system-ui, sans-serif`;
     context.fillText(
-      riverCrossed ? "RIVER CROSSED!" : "SAFE ZONE: CURRENT OFF",
+      lives === 0
+        ? "NO LIVES REMAINING"
+        : riverCrossed
+          ? "RIVER CROSSED!"
+          : "SAFE ZONE: CURRENT OFF",
       indicatorX + indicatorHeight * 1.2,
       indicatorY + indicatorHeight * 0.81
     );
+  }
+}
+
+function drawLives() {
+  const badgeWidth = Math.min(150, Math.max(100, canvasWidth * 0.2));
+  const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
+  const badgeScale = badgeWidth / 150;
+  const badgeX = 8;
+  const badgeY = 4;
+  const centerY = badgeY + badgeHeight / 2;
+  const heartSize = 12 * badgeScale;
+
+  context.fillStyle = "rgba(8, 58, 79, 0.82)";
+  context.beginPath();
+  context.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, badgeHeight / 2);
+  context.fill();
+  context.strokeStyle = "rgba(219, 251, 245, 0.8)";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.fillStyle = "#f1fffc";
+  context.font = `bold ${Math.max(8, 12 * badgeScale)}px system-ui, sans-serif`;
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText("LIVES", badgeX + 10 * badgeScale, centerY);
+
+  for (let i = 0; i < 3; i += 1) {
+    const centerX = badgeX + 64 * badgeScale + i * 18 * badgeScale;
+    context.fillStyle = i < lives ? "#ff6b65" : "rgba(241, 255, 252, 0.2)";
+    context.strokeStyle = i < lives ? "#8f353a" : "rgba(241, 255, 252, 0.75)";
+    context.lineWidth = Math.max(0.7, badgeScale);
+    context.beginPath();
+    context.moveTo(centerX, centerY + heartSize * 0.38);
+    context.bezierCurveTo(
+      centerX - heartSize * 0.9,
+      centerY - heartSize * 0.1,
+      centerX - heartSize * 0.52,
+      centerY - heartSize * 0.82,
+      centerX,
+      centerY - heartSize * 0.34
+    );
+    context.bezierCurveTo(
+      centerX + heartSize * 0.52,
+      centerY - heartSize * 0.82,
+      centerX + heartSize * 0.9,
+      centerY - heartSize * 0.1,
+      centerX,
+      centerY + heartSize * 0.38
+    );
+    context.fill();
+    context.stroke();
   }
 }
 
@@ -365,6 +423,10 @@ function updateCollisionResponse(time) {
   if (player.isColliding && !collisionWasActive) {
     player.collisionSlowRemaining = 0.7;
     player.collisionFlashUntil = time + 700;
+    if (lives > 0 && player.damageRecoveryRemaining <= 0) {
+      lives -= 1;
+      player.damageRecoveryRemaining = damageRecoveryDuration;
+    }
   }
   collisionWasActive = player.isColliding;
 }
@@ -788,6 +850,7 @@ function updatePlayer(deltaSeconds, time) {
 
   const movementMultiplier = player.collisionSlowRemaining > 0 ? 0.3 : 1;
   player.collisionSlowRemaining = Math.max(0, player.collisionSlowRemaining - deltaSeconds);
+  player.damageRecoveryRemaining = Math.max(0, player.damageRecoveryRemaining - deltaSeconds);
   const inputSpeed = directionLength > 0 ? player.speed * scale / directionLength : 0;
   const horizontalDistance = (horizontal * inputSpeed + player.currentDrift) * deltaSeconds * movementMultiplier;
   const verticalDistance = vertical * inputSpeed * deltaSeconds * movementMultiplier;
@@ -817,6 +880,7 @@ function render(time) {
   drawBank("bottom", time);
   drawObstacles();
   drawSafeZones();
+  drawLives();
   drawCurrentIndicator();
   drawPlayer(time);
   window.requestAnimationFrame(render);
