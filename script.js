@@ -2024,3 +2024,12 @@ function render(time) {
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  const applicationBase = new URL("./", document.baseURI);
+  navigator.serviceWorker.register(new URL("service-worker.js", applicationBase), {
+    scope: applicationBase.pathname
+  }).catch(function (error) {
+    console.error("River Rush offline support could not be enabled:", error);
+  });
+}
