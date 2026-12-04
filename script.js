@@ -57,9 +57,34 @@ let currentFlowOffset = 0;
 const currentStrengthChangeInterval = 4000;
 let collisionWasActive = false;
 let riverCrossed = false;
+let currentLevel = 1;
+let nextLevelStartsAt = null;
+let levelStartMessageUntil = 0;
 let lives = 3;
 let score = 0;
 const riverCrossingPoints = 100;
+const levelTransitionDuration = 900;
+const levelStartMessageDuration = 2200;
+const levelThemes = [
+  {
+    water: ["#37b9c2", "#168eaa", "#31aeb8"],
+    topGrass: ["#76c957", "#388b49"],
+    bottomGrass: ["#62b84d", "#327f43"],
+    sand: "#d9c27b"
+  },
+  {
+    water: ["#55acd2", "#287da9", "#6bc1ce"],
+    topGrass: ["#91c968", "#4d9252"],
+    bottomGrass: ["#78bd5b", "#438449"],
+    sand: "#e5cd8a"
+  },
+  {
+    water: ["#43bd9e", "#167f84", "#38ae9a"],
+    topGrass: ["#8cc968", "#438b5a"],
+    bottomGrass: ["#72bd65", "#397e55"],
+    sand: "#d9b979"
+  }
+];
 let elapsedGameSeconds = 0;
 let gameTimerStartedAt = null;
 let gameTimerRunning = false;
@@ -72,6 +97,9 @@ const obstacles = [
   { type: "log", x: 0.67, y: 0.65, width: 102, height: 25, rotation: 0.1, speed: 54 },
   { type: "log", x: 0.92, y: 0.65, width: 70, height: 21, rotation: -0.12, speed: -38 }
 ];
+const obstacleStartPositions = obstacles.map(function (obstacle) {
+  return obstacle.x;
+});
 const safeZones = [
   { x: 0.34, y: 0.32, width: 170, height: 80 },
   { x: 0.66, y: 0.68, width: 170, height: 80 }
@@ -90,9 +118,13 @@ function updateGameTimer(time) {
   }
 
   elapsedGameSeconds = Math.max(0, (time - gameTimerStartedAt) / 1000);
-  if (lives === 0 || riverCrossed) {
+  if (lives === 0) {
     gameTimerRunning = false;
   }
+}
+
+function getLevelTheme() {
+  return levelThemes[(currentLevel - 1) % levelThemes.length];
 }
 
 window.addEventListener("keydown", function (event) {
@@ -159,6 +191,12 @@ function getShoreY(side, x, time) {
     + Math.sin(x * 0.039 + time * 0.0002) * waveSize * 0.35;
 }
 
+function positionPlayerAtStart() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  player.x = canvasWidth * 0.24 - player.width * scale / 2;
+  player.y = canvasHeight * 0.87 - player.height * scale / 2;
+}
+
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
   const pixelRatio = window.devicePixelRatio || 1;
@@ -169,16 +207,15 @@ function resizeCanvas() {
   canvas.height = Math.round(bounds.height * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
-  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
-  player.x = canvasWidth * 0.24 - player.width * scale / 2;
-  player.y = canvasHeight * 0.87 - player.height * scale / 2;
+  positionPlayerAtStart();
 }
 
 function drawWater(time) {
+  const theme = getLevelTheme();
   const water = context.createLinearGradient(0, 0, canvasWidth, canvasHeight);
-  water.addColorStop(0, "#37b9c2");
-  water.addColorStop(0.5, "#168eaa");
-  water.addColorStop(1, "#31aeb8");
+  water.addColorStop(0, theme.water[0]);
+  water.addColorStop(0.5, theme.water[1]);
+  water.addColorStop(1, theme.water[2]);
   context.fillStyle = water;
   context.fillRect(0, 0, canvasWidth, canvasHeight);
 
@@ -265,21 +302,24 @@ function drawCurrentArrows() {
   }
 }
 
-function drawCurrentIndicator() {
+function drawCurrentIndicator(time) {
   const destinationLabelWidth = Math.min(canvasWidth * 0.3, 170);
   const destinationLabelX = (canvasWidth - destinationLabelWidth) / 2;
   const leftX = 8;
   const rightX = destinationLabelX + destinationLabelWidth + 8;
   const leftWidth = destinationLabelX - leftX - 8;
   const rightWidth = canvasWidth - rightX - 8;
-  const hasTerminalStatus = lives === 0 || riverCrossed;
+  const levelMessageActive = time < levelStartMessageUntil;
   const statusText = lives === 0
     ? "NO LIVES REMAINING"
-    : riverCrossed
-      ? "RIVER CROSSED!"
-      : player.isInSafeZone
-        ? "SAFE ZONE"
-        : "";
+    : levelMessageActive
+      ? `LEVEL ${currentLevel} STARTED!`
+      : riverCrossed
+        ? "RIVER CROSSED!"
+        : player.isInSafeZone
+          ? "SAFE ZONE"
+          : "";
+  const hasStatus = statusText !== "";
   const lines = [
     currentDirection > 0 ? "CURRENT: RIGHT" : "CURRENT: LEFT",
     `STRENGTH: ${currentStrengthLevels[currentStrengthIndex].label}`
@@ -290,7 +330,7 @@ function drawCurrentIndicator() {
 
   const playerCenterX = player.x + player.width * Math.min(canvasWidth / 800, canvasHeight / 600) / 2;
   const placeRight = (player.isInSafeZone && player.safeZoneIndex === 0)
-    || (hasTerminalStatus && playerCenterX < canvasWidth / 2);
+    || (hasStatus && playerCenterX < canvasWidth / 2);
   const indicatorX = placeRight ? rightX : leftX;
   const indicatorWidth = Math.min(220, placeRight ? rightWidth : leftWidth);
   const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
@@ -322,7 +362,7 @@ function drawCurrentIndicator() {
       ? "#f1fffc"
       : lives === 0
         ? "#ff9c8c"
-        : riverCrossed
+        : riverCrossed || levelMessageActive
           ? "#ffe28a"
           : "#b9f17e";
     context.fillText(
@@ -644,8 +684,40 @@ function updateSafeZoneState() {
   }
 }
 
+function beginNextLevel(time) {
+  riverCrossed = false;
+  nextLevelStartsAt = null;
+  levelStartMessageUntil = time + levelStartMessageDuration;
+  pressedKeys.clear();
+  positionPlayerAtStart();
+
+  player.currentDrift = 0;
+  player.isColliding = false;
+  player.collisionSlowRemaining = 0;
+  player.collisionFlashUntil = 0;
+  player.isInSafeZone = false;
+  player.safeZoneIndex = -1;
+  player.damageRecoveryRemaining = 0;
+  collisionWasActive = false;
+
+  obstacles.forEach(function (obstacle, index) {
+    obstacle.x = obstacleStartPositions[index];
+  });
+}
+
 function updateRiverCrossing(time) {
   if (riverCrossed) {
+    if (nextLevelStartsAt !== null && time >= nextLevelStartsAt) {
+      if (lives > 0) {
+        beginNextLevel(time);
+      } else {
+        nextLevelStartsAt = null;
+      }
+    }
+    return;
+  }
+
+  if (lives === 0) {
     return;
   }
 
@@ -656,6 +728,9 @@ function updateRiverCrossing(time) {
   if (playerBottom <= destinationLandEdge) {
     riverCrossed = true;
     score += riverCrossingPoints;
+    currentLevel += 1;
+    levelStartMessageUntil = 0;
+    nextLevelStartsAt = time + levelTransitionDuration;
   }
 }
 
@@ -714,6 +789,7 @@ function drawSafeZones() {
 
 function drawBank(side, time) {
   const isTopBank = side === "top";
+  const theme = getLevelTheme();
   const points = [];
 
   for (let x = 0; x < canvasWidth; x += 8) {
@@ -729,8 +805,9 @@ function drawBank(side, time) {
   };
 
   const grass = context.createLinearGradient(0, 0, canvasWidth, canvasHeight);
-  grass.addColorStop(0, isTopBank ? "#76c957" : "#62b84d");
-  grass.addColorStop(1, isTopBank ? "#388b49" : "#327f43");
+  const grassColors = isTopBank ? theme.topGrass : theme.bottomGrass;
+  grass.addColorStop(0, grassColors[0]);
+  grass.addColorStop(1, grassColors[1]);
   context.fillStyle = grass;
   context.beginPath();
   if (isTopBank) {
@@ -753,7 +830,7 @@ function drawBank(side, time) {
   context.closePath();
   context.fill();
 
-  context.fillStyle = "#d9c27b";
+  context.fillStyle = theme.sand;
   context.beginPath();
   context.moveTo(0, grassEdge(0));
   points.forEach(function (y) {
@@ -809,10 +886,16 @@ function drawBank(side, time) {
   context.fillStyle = "rgba(24, 82, 48, 0.82)";
   context.fillRect(labelX, labelY, labelWidth, labelHeight);
   context.fillStyle = "#f4f4cf";
-  context.font = `bold ${canvasWidth < 420 ? 9 : 13}px system-ui, sans-serif`;
+  let labelFontSize = canvasWidth < 420 ? 9 : 13;
+  const labelText = isTopBank ? `LEVEL ${currentLevel}: DESTINATION` : "START";
+  context.font = `bold ${labelFontSize}px system-ui, sans-serif`;
+  while (context.measureText(labelText).width > labelWidth - 8 && labelFontSize > 7) {
+    labelFontSize -= 0.5;
+    context.font = `bold ${labelFontSize}px system-ui, sans-serif`;
+  }
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(isTopBank ? "DESTINATION" : "START", labelX + labelWidth / 2, labelY + labelHeight / 2);
+  context.fillText(labelText, labelX + labelWidth / 2, labelY + labelHeight / 2, labelWidth - 8);
 }
 
 function drawPlayer(time) {
@@ -906,6 +989,11 @@ function drawPlayer(time) {
 }
 
 function updatePlayer(deltaSeconds, time) {
+  if (riverCrossed) {
+    player.currentDrift = 0;
+    return;
+  }
+
   let horizontal = 0;
   let vertical = 0;
 
@@ -970,7 +1058,7 @@ function render(time) {
   drawLives();
   drawScore();
   drawGameTimer();
-  drawCurrentIndicator();
+  drawCurrentIndicator(time);
   drawPlayer(time);
   window.requestAnimationFrame(render);
 }
