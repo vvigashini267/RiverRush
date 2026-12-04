@@ -320,8 +320,10 @@ function updatePlayer(deltaSeconds) {
 
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
   const distance = player.speed * scale * deltaSeconds / directionLength;
-  player.x += horizontal * distance;
-  player.y += vertical * distance;
+  const maxX = Math.max(0, canvasWidth - player.width * scale);
+  const maxY = Math.max(0, canvasHeight - (player.height + 6) * scale);
+  player.x = Math.max(0, Math.min(maxX, player.x + horizontal * distance));
+  player.y = Math.max(0, Math.min(maxY, player.y + vertical * distance));
 }
 
 function render(time) {
