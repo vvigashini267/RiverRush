@@ -24,7 +24,9 @@ const player = {
   currentDrift: 0,
   isColliding: false,
   collisionSlowRemaining: 0,
-  collisionFlashUntil: 0
+  collisionFlashUntil: 0,
+  isInSafeZone: false,
+  safeZoneIndex: -1
 };
 
 const pressedKeys = new Set();
@@ -60,6 +62,10 @@ const obstacles = [
   { type: "rock", x: 0.25, y: 0.65, width: 40, height: 30, rotation: 0.08, speed: -30 },
   { type: "log", x: 0.67, y: 0.65, width: 102, height: 25, rotation: 0.1, speed: 54 },
   { type: "log", x: 0.92, y: 0.65, width: 70, height: 21, rotation: -0.12, speed: -38 }
+];
+const safeZones = [
+  { x: 0.34, y: 0.32, width: 170, height: 80 },
+  { x: 0.66, y: 0.68, width: 170, height: 80 }
 ];
 
 window.addEventListener("keydown", function (event) {
@@ -233,11 +239,13 @@ function drawCurrentArrows() {
 
 function drawCurrentIndicator() {
   const indicatorWidth = Math.min(canvasWidth * 0.78, 250);
-  const indicatorHeight = Math.min(54, Math.max(42, canvasHeight * 0.18));
+  const indicatorHeight = player.isInSafeZone
+    ? Math.min(62, Math.max(54, canvasHeight * 0.23))
+    : Math.min(54, Math.max(42, canvasHeight * 0.18));
   const indicatorX = (canvasWidth - indicatorWidth) / 2;
   const indicatorY = (canvasHeight - indicatorHeight) / 2;
-  const directionY = indicatorY + indicatorHeight * 0.36;
-  const strengthY = indicatorY + indicatorHeight * 0.72;
+  const directionY = indicatorY + indicatorHeight * (player.isInSafeZone ? 0.25 : 0.36);
+  const strengthY = indicatorY + indicatorHeight * (player.isInSafeZone ? 0.53 : 0.72);
 
   context.fillStyle = "rgba(8, 58, 79, 0.82)";
   context.beginPath();
@@ -278,6 +286,15 @@ function drawCurrentIndicator() {
     indicatorX + indicatorHeight * 1.2,
     strengthY
   );
+  if (player.isInSafeZone) {
+    context.fillStyle = "#b9f17e";
+    context.font = `bold ${Math.max(8, directionFontSize * 0.72)}px system-ui, sans-serif`;
+    context.fillText(
+      "SAFE ZONE: CURRENT OFF",
+      indicatorX + indicatorHeight * 1.2,
+      indicatorY + indicatorHeight * 0.81
+    );
+  }
 }
 
 function updateObstacles(deltaSeconds) {
@@ -303,6 +320,10 @@ function updateObstacles(deltaSeconds) {
 }
 
 function detectPlayerObstacleCollision() {
+  if (player.isInSafeZone) {
+    return false;
+  }
+
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
   const playerLeft = player.x;
   const playerRight = player.x + player.width * scale;
@@ -437,6 +458,93 @@ function drawObstacles() {
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
   obstacles.forEach(function (obstacle) {
     drawObstacle(obstacle, scale);
+  });
+}
+
+function updateSafeZoneState() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const centerX = player.x + player.width * scale / 2;
+  const centerY = player.y + player.height * scale / 2;
+  let safeZoneIndex = -1;
+
+  for (let i = 0; i < safeZones.length; i += 1) {
+    const zone = safeZones[i];
+    const halfWidth = zone.width * scale / 2;
+    const halfHeight = zone.height * scale / 2;
+    if (
+      centerX >= zone.x * canvasWidth - halfWidth
+      && centerX <= zone.x * canvasWidth + halfWidth
+      && centerY >= zone.y * canvasHeight - halfHeight
+      && centerY <= zone.y * canvasHeight + halfHeight
+    ) {
+      safeZoneIndex = i;
+      break;
+    }
+  }
+
+  const enteredSafeZone = safeZoneIndex >= 0 && !player.isInSafeZone;
+  player.safeZoneIndex = safeZoneIndex;
+  player.isInSafeZone = safeZoneIndex >= 0;
+
+  if (enteredSafeZone) {
+    player.currentDrift = 0;
+    player.collisionSlowRemaining = 0;
+    player.collisionFlashUntil = 0;
+    player.isColliding = false;
+    collisionWasActive = false;
+  }
+}
+
+function drawSafeZones() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+
+  safeZones.forEach(function (zone, index) {
+    const width = zone.width * scale;
+    const height = zone.height * scale;
+    const centerX = zone.x * canvasWidth;
+    const centerY = zone.y * canvasHeight;
+    const isActive = player.safeZoneIndex === index;
+
+    context.save();
+    context.translate(centerX, centerY);
+    if (isActive) {
+      context.shadowColor = "rgba(181, 255, 115, 0.9)";
+      context.shadowBlur = 12 * scale;
+    }
+    context.fillStyle = "rgba(20, 45, 37, 0.35)";
+    context.beginPath();
+    context.roundRect(-width / 2, -height / 2 + 3 * scale, width, height, 8 * scale);
+    context.fill();
+
+    const boards = context.createLinearGradient(0, -height / 2, 0, height / 2);
+    boards.addColorStop(0, "#e1bd7c");
+    boards.addColorStop(0.5, "#bb8954");
+    boards.addColorStop(1, "#8c5c39");
+    context.fillStyle = boards;
+    context.beginPath();
+    context.roundRect(-width / 2, -height / 2, width, height, 8 * scale);
+    context.fill();
+    context.strokeStyle = isActive ? "#d7ff8b" : "#593b28";
+    context.lineWidth = Math.max(1.5, 2.5 * scale);
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.strokeStyle = "rgba(79, 49, 30, 0.55)";
+    context.lineWidth = Math.max(0.8, scale);
+    for (let plank = -1; plank <= 1; plank += 1) {
+      const y = plank * height * 0.22;
+      context.beginPath();
+      context.moveTo(-width * 0.42, y);
+      context.lineTo(width * 0.42, y);
+      context.stroke();
+    }
+
+    context.fillStyle = "#294e3d";
+    context.font = `bold ${Math.max(8, 12 * scale)}px system-ui, sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText("REST", 0, 0);
+    context.restore();
   });
 }
 
@@ -656,7 +764,7 @@ function updatePlayer(deltaSeconds, time) {
   const centerY = player.y + player.height * scale / 2;
   const inRiver = centerY > getShoreY("top", centerX, time) + 7
     && centerY < getShoreY("bottom", centerX, time) - 7;
-  const targetDrift = inRiver
+  const targetDrift = inRiver && !player.isInSafeZone
     ? currentDirection * player.speed * scale * currentStrengthLevels[currentStrengthIndex].playerDrift
     : 0;
   const driftTransition = 1 - Math.exp(-6 * deltaSeconds);
@@ -682,6 +790,7 @@ function render(time) {
   updateCurrentStrength(time, deltaSeconds);
   updateObstacles(deltaSeconds);
   updatePlayer(deltaSeconds, time);
+  updateSafeZoneState();
   updateCollisionResponse(time);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
@@ -690,6 +799,7 @@ function render(time) {
   drawBank("top", time);
   drawBank("bottom", time);
   drawObstacles();
+  drawSafeZones();
   drawCurrentIndicator();
   drawPlayer(time);
   window.requestAnimationFrame(render);
