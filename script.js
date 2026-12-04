@@ -49,6 +49,14 @@ let currentStrengthChangedAt = null;
 let currentFlowSpeed = 0;
 let currentFlowOffset = 0;
 const currentStrengthChangeInterval = 4000;
+const obstacles = [
+  { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08 },
+  { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12 },
+  { type: "rock", x: 0.82, y: 0.35, width: 46, height: 34, rotation: 0.1 },
+  { type: "rock", x: 0.25, y: 0.65, width: 40, height: 30, rotation: 0.08 },
+  { type: "log", x: 0.67, y: 0.65, width: 102, height: 25, rotation: 0.1 },
+  { type: "log", x: 0.92, y: 0.65, width: 70, height: 21, rotation: -0.12 }
+];
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
@@ -266,6 +274,100 @@ function drawCurrentIndicator() {
     indicatorX + indicatorHeight * 1.2,
     strengthY
   );
+}
+
+function drawObstacle(obstacle, scale) {
+  const width = obstacle.width * scale;
+  const height = obstacle.height * scale;
+  const centerX = obstacle.x * canvasWidth;
+  const centerY = obstacle.y * canvasHeight;
+
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate(obstacle.rotation);
+
+  if (obstacle.type === "log") {
+    const wood = context.createLinearGradient(0, -height / 2, 0, height / 2);
+    wood.addColorStop(0, "#c58a50");
+    wood.addColorStop(0.45, "#9b6036");
+    wood.addColorStop(1, "#68412c");
+    context.fillStyle = wood;
+    context.beginPath();
+    context.roundRect(-width / 2, -height / 2, width, height, height / 2);
+    context.fill();
+    context.strokeStyle = "#513321";
+    context.lineWidth = Math.max(1, 2 * scale);
+    context.stroke();
+
+    context.strokeStyle = "rgba(235, 183, 120, 0.75)";
+    context.lineWidth = Math.max(0.8, 1.5 * scale);
+    for (let line = -1; line <= 1; line += 1) {
+      const y = line * height * 0.2;
+      context.beginPath();
+      context.moveTo(-width * 0.34, y);
+      context.quadraticCurveTo(0, y - height * 0.12, width * 0.32, y);
+      context.stroke();
+    }
+
+    const endX = width * 0.39;
+    context.fillStyle = "#d4a36a";
+    context.beginPath();
+    context.ellipse(endX, 0, height * 0.19, height * 0.32, 0, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#69432c";
+    context.lineWidth = Math.max(0.8, scale);
+    context.stroke();
+    context.beginPath();
+    context.ellipse(endX, 0, height * 0.09, height * 0.17, 0, 0, Math.PI * 2);
+    context.stroke();
+  } else {
+    const stone = context.createLinearGradient(-width / 2, -height / 2, width / 2, height / 2);
+    stone.addColorStop(0, "#c3d0c8");
+    stone.addColorStop(0.45, "#84968f");
+    stone.addColorStop(1, "#536660");
+    const vertices = [
+      [-0.5, 0.18],
+      [-0.4, -0.2],
+      [-0.17, -0.45],
+      [0.16, -0.5],
+      [0.43, -0.23],
+      [0.5, 0.16],
+      [0.24, 0.45],
+      [-0.2, 0.4]
+    ];
+
+    context.fillStyle = stone;
+    context.beginPath();
+    context.moveTo(vertices[0][0] * width, vertices[0][1] * height);
+    for (let i = 1; i < vertices.length; i += 1) {
+      context.lineTo(vertices[i][0] * width, vertices[i][1] * height);
+    }
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "#40514d";
+    context.lineWidth = Math.max(1, 2 * scale);
+    context.stroke();
+
+    context.fillStyle = "rgba(236, 244, 232, 0.4)";
+    context.beginPath();
+    context.ellipse(-width * 0.12, -height * 0.17, width * 0.19, height * 0.12, -0.25, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "rgba(54, 72, 67, 0.55)";
+    context.lineWidth = Math.max(0.8, scale);
+    context.beginPath();
+    context.moveTo(-width * 0.24, height * 0.19);
+    context.quadraticCurveTo(0, height * 0.34, width * 0.27, height * 0.16);
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+function drawObstacles() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  obstacles.forEach(function (obstacle) {
+    drawObstacle(obstacle, scale);
+  });
 }
 
 function drawBank(side, time) {
@@ -509,6 +611,7 @@ function render(time) {
   drawCurrentArrows();
   drawBank("top", time);
   drawBank("bottom", time);
+  drawObstacles();
   drawCurrentIndicator();
   drawPlayer();
   window.requestAnimationFrame(render);
