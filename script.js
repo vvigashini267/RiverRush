@@ -13,9 +13,14 @@ if (!context) {
 }
 
 const soundToggle = document.querySelector("#sound-toggle");
+const startScreen = document.querySelector("#start-screen");
+const startButton = document.querySelector("#start-button");
 
 if (!(soundToggle instanceof HTMLButtonElement)) {
   throw new Error("The River Rush sound control was not found.");
+}
+if (!(startScreen instanceof HTMLElement) || !(startButton instanceof HTMLButtonElement)) {
+  throw new Error("The River Rush start screen controls were not found.");
 }
 
 let canvasWidth = 0;
@@ -100,6 +105,7 @@ const levelThemes = [
 let elapsedGameSeconds = 0;
 let gameTimerStartedAt = null;
 let gameTimerRunning = false;
+let gameStarted = false;
 const damageRecoveryDuration = 1.5;
 const obstacles = [];
 const powerUpDefinitions = {
@@ -579,13 +585,28 @@ function getCurrentChangeInterval() {
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
-  if (movementKeys.has(key)) {
+  if (gameStarted && movementKeys.has(key)) {
     event.preventDefault();
     pressedKeys.add(key);
     startGameTimer();
     startAudioAfterInteraction();
   }
 });
+
+function startGame() {
+  if (gameStarted) {
+    return;
+  }
+
+  gameStarted = true;
+  startScreen.hidden = true;
+  generateObstacles();
+  startGameTimer();
+  startAudioAfterInteraction();
+  updateAmbientAudio();
+}
+
+startButton.addEventListener("click", startGame);
 
 soundToggle.addEventListener("click", function () {
   if (!audioUnavailable) {
@@ -1658,6 +1679,13 @@ function updatePlayer(deltaSeconds, time) {
 }
 
 function render(time) {
+  if (!gameStarted) {
+    previousFrameTime = time;
+    context.clearRect(0, 0, canvasWidth, canvasHeight);
+    window.requestAnimationFrame(render);
+    return;
+  }
+
   const deltaSeconds = previousFrameTime === null
     ? 0
     : Math.min((time - previousFrameTime) / 1000, 0.05);
@@ -1692,5 +1720,4 @@ function render(time) {
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
-generateObstacles();
 window.requestAnimationFrame(render);

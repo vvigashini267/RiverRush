@@ -10,9 +10,25 @@
   <body>
     <main class="game">
       <h1>River Rush</h1>
-      <canvas id="game-canvas" width="800" height="600" aria-label="River Rush game area">
-        Your browser does not support HTML canvas.
-      </canvas>
+      <div class="game-stage">
+        <canvas id="game-canvas" width="800" height="600" aria-label="River Rush game area">
+          Your browser does not support HTML canvas.
+        </canvas>
+        <section id="start-screen" class="start-screen" aria-labelledby="start-title">
+          <div class="start-content">
+            <h2 id="start-title">RIVER RUSH</h2>
+            <p class="start-subtitle">Cross the river. Avoid obstacles. Reach safety!</p>
+            <ul class="start-instructions">
+              <li><strong>Move:</strong> Arrow Keys or WASD</li>
+              <li>Avoid floating logs and rocks.</li>
+              <li>Use safe zones to rest.</li>
+              <li>Collect power-ups for special abilities.</li>
+              <li>Reach the destination bank to complete the crossing.</li>
+            </ul>
+            <button id="start-button" class="start-button" type="button">START GAME</button>
+          </div>
+        </section>
+      </div>
       <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true">
         Sound: ON
       </button>
