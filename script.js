@@ -15,12 +15,22 @@ if (!context) {
 const soundToggle = document.querySelector("#sound-toggle");
 const startScreen = document.querySelector("#start-screen");
 const startButton = document.querySelector("#start-button");
+const pauseScreen = document.querySelector("#pause-screen");
+const pauseToggle = document.querySelector("#pause-toggle");
+const resumeButton = document.querySelector("#resume-button");
 
 if (!(soundToggle instanceof HTMLButtonElement)) {
   throw new Error("The River Rush sound control was not found.");
 }
 if (!(startScreen instanceof HTMLElement) || !(startButton instanceof HTMLButtonElement)) {
   throw new Error("The River Rush start screen controls were not found.");
+}
+if (
+  !(pauseScreen instanceof HTMLElement)
+  || !(pauseToggle instanceof HTMLButtonElement)
+  || !(resumeButton instanceof HTMLButtonElement)
+) {
+  throw new Error("The River Rush pause screen controls were not found.");
 }
 
 let canvasWidth = 0;
@@ -106,6 +116,9 @@ let elapsedGameSeconds = 0;
 let gameTimerStartedAt = null;
 let gameTimerRunning = false;
 let gameStarted = false;
+let gamePaused = false;
+let pauseStartedAt = null;
+let totalPausedDuration = 0;
 const damageRecoveryDuration = 1.5;
 const obstacles = [];
 const powerUpDefinitions = {
@@ -164,7 +177,7 @@ function updateAmbientAudio() {
     return;
   }
 
-  const shouldPlay = gameTimerRunning && lives > 0;
+  const shouldPlay = gameTimerRunning && lives > 0 && !gamePaused;
   if (shouldPlay === ambientAudioPlaying) {
     return;
   }
@@ -240,12 +253,15 @@ function initializeAudio() {
 }
 
 function startAudioAfterInteraction() {
-  if (!soundEnabled || audioUnavailable) {
+  if (!soundEnabled || audioUnavailable || gamePaused) {
     return;
   }
 
   initializeAudio();
-  if (audioContext && audioContext.state === "suspended") {
+  if (audioContext && masterGain) {
+    masterGain.gain.setTargetAtTime(0.65, audioContext.currentTime, 0.04);
+  }
+  if (audioContext && audioContext.state !== "running") {
     audioContext.resume().catch(function (error) {
       console.warn("River Rush audio could not start:", error);
     });
@@ -279,7 +295,7 @@ function playTone(frequency, startTime, duration, waveform, volume, endFrequency
 }
 
 function playSoundEffect(effect) {
-  if (!soundEnabled || !audioContext || !masterGain) {
+  if (gamePaused || !soundEnabled || !audioContext || !masterGain) {
     return;
   }
 
@@ -585,6 +601,19 @@ function getCurrentChangeInterval() {
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
+  if (gameStarted && (key === "p" || key === "escape")) {
+    event.preventDefault();
+    if (!event.repeat) {
+      togglePause();
+    }
+    return;
+  }
+
+  if (gameStarted && gamePaused && movementKeys.has(key)) {
+    event.preventDefault();
+    return;
+  }
+
   if (gameStarted && movementKeys.has(key)) {
     event.preventDefault();
     pressedKeys.add(key);
@@ -593,6 +622,57 @@ window.addEventListener("keydown", function (event) {
   }
 });
 
+function getGameTime(time) {
+  return time - totalPausedDuration;
+}
+
+function pauseGame() {
+  if (!gameStarted || gamePaused) {
+    return;
+  }
+
+  const now = performance.now();
+  updateGameTimer(getGameTime(now));
+  gamePaused = true;
+  pauseStartedAt = now;
+  pressedKeys.clear();
+  pauseScreen.hidden = false;
+  pauseToggle.hidden = true;
+  updateAmbientAudio();
+  if (audioContext && audioContext.state === "running") {
+    audioContext.suspend().catch(function (error) {
+      console.warn("River Rush audio could not pause:", error);
+    });
+  }
+  resumeButton.focus();
+}
+
+function resumeGame() {
+  if (!gamePaused) {
+    return;
+  }
+
+  if (pauseStartedAt !== null) {
+    totalPausedDuration += performance.now() - pauseStartedAt;
+  }
+  pauseStartedAt = null;
+  gamePaused = false;
+  previousFrameTime = null;
+  pauseScreen.hidden = true;
+  pauseToggle.hidden = false;
+  startAudioAfterInteraction();
+  updateAmbientAudio();
+  pauseToggle.focus();
+}
+
+function togglePause() {
+  if (gamePaused) {
+    resumeGame();
+  } else {
+    pauseGame();
+  }
+}
+
 function startGame() {
   if (gameStarted) {
     return;
@@ -600,6 +680,7 @@ function startGame() {
 
   gameStarted = true;
   startScreen.hidden = true;
+  pauseToggle.hidden = false;
   generateObstacles();
   startGameTimer();
   startAudioAfterInteraction();
@@ -607,6 +688,8 @@ function startGame() {
 }
 
 startButton.addEventListener("click", startGame);
+pauseToggle.addEventListener("click", pauseGame);
+resumeButton.addEventListener("click", resumeGame);
 
 soundToggle.addEventListener("click", function () {
   if (!audioUnavailable) {
@@ -1686,35 +1769,42 @@ function render(time) {
     return;
   }
 
+  if (gamePaused) {
+    previousFrameTime = time;
+    window.requestAnimationFrame(render);
+    return;
+  }
+
+  const gameTime = getGameTime(time);
   const deltaSeconds = previousFrameTime === null
     ? 0
     : Math.min((time - previousFrameTime) / 1000, 0.05);
   previousFrameTime = time;
-  updateCurrentDirection(time);
-  updateCurrentStrength(time, deltaSeconds);
+  updateCurrentDirection(gameTime);
+  updateCurrentStrength(gameTime, deltaSeconds);
   updateObstacles(deltaSeconds);
-  updatePlayer(deltaSeconds, time);
+  updatePlayer(deltaSeconds, gameTime);
   updateSafeZoneState();
-  updatePowerUps(time, deltaSeconds);
-  updateCollisionResponse(time);
-  updateRiverCrossing(time);
-  updateGameTimer(time);
+  updatePowerUps(gameTime, deltaSeconds);
+  updateCollisionResponse(gameTime);
+  updateRiverCrossing(gameTime);
+  updateGameTimer(gameTime);
   updateAmbientAudio();
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
-  drawWater(time);
+  drawWater(gameTime);
   drawCurrentArrows();
-  drawBank("top", time);
-  drawBank("bottom", time);
+  drawBank("top", gameTime);
+  drawBank("bottom", gameTime);
   drawObstacles();
-  drawPowerUps(time);
+  drawPowerUps(gameTime);
   drawSafeZones();
   drawLives();
   drawScore();
   drawGameTimer();
-  drawCurrentIndicator(time);
-  drawPlayer(time);
-  drawPowerUpHUD(time);
+  drawCurrentIndicator(gameTime);
+  drawPlayer(gameTime);
+  drawPowerUpHUD(gameTime);
   window.requestAnimationFrame(render);
 }
 

@@ -28,10 +28,20 @@
             <button id="start-button" class="start-button" type="button">START GAME</button>
           </div>
         </section>
+        <section id="pause-screen" class="pause-screen" aria-labelledby="pause-title" hidden>
+          <div class="pause-content">
+            <h2 id="pause-title">GAME PAUSED</h2>
+            <p>Press P or Escape to resume.</p>
+            <button id="resume-button" class="resume-button" type="button">RESUME</button>
+          </div>
+        </section>
       </div>
-      <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true">
-        Sound: ON
-      </button>
+      <div class="game-controls">
+        <button id="pause-toggle" class="pause-toggle" type="button" hidden>PAUSE</button>
+        <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true">
+          Sound: ON
+        </button>
+      </div>
     </main>
   </body>
 </html>

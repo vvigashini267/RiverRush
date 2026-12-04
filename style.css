@@ -74,6 +74,22 @@ h1 {
   display: none;
 }
 
+.pause-screen {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(0.5rem, 3vw, 1.5rem);
+  color: #f1fffc;
+  background: rgba(8, 41, 54, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.pause-screen[hidden] {
+  display: none;
+}
+
 .start-content {
   width: min(100%, 34rem);
   margin: auto;
@@ -117,6 +133,8 @@ h1 {
 }
 
 .start-button,
+.pause-toggle,
+.resume-button,
 .sound-toggle {
   min-height: 2.3rem;
   padding: 0.45rem 0.9rem;
@@ -147,6 +165,8 @@ h1 {
 }
 
 .start-button:focus-visible,
+.pause-toggle:focus-visible,
+.resume-button:focus-visible,
 .sound-toggle:focus-visible {
   outline: 3px solid #e29b38;
   outline-offset: 3px;
@@ -154,8 +174,55 @@ h1 {
 
 .sound-toggle {
   display: block;
-  margin: 0.75rem auto 0;
   font-weight: 600;
+}
+
+.game-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.game-controls button {
+  margin: 0;
+}
+
+.pause-toggle[hidden] {
+  display: none;
+}
+
+.pause-content {
+  width: min(100%, 24rem);
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid rgba(219, 251, 245, 0.8);
+  border-radius: 1rem;
+  background: rgba(8, 58, 79, 0.94);
+  box-shadow: 0 0.6rem 1.5rem rgba(10, 48, 56, 0.35);
+  text-align: center;
+}
+
+.pause-content h2 {
+  margin: 0;
+  color: #ffe28a;
+  font-size: clamp(1.25rem, 5vw, 2rem);
+  letter-spacing: 0.06em;
+}
+
+.pause-content p {
+  margin: 0.5rem 0 1rem;
+  font-size: clamp(0.75rem, 2.5vw, 1rem);
+}
+
+.resume-button {
+  min-width: 9rem;
+  border-color: #ffe28a;
+  background: #ffe28a;
+}
+
+.resume-button:hover {
+  background: #ffedb5;
 }
 
 .sound-toggle:hover {
