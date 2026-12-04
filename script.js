@@ -50,12 +50,12 @@ let currentFlowSpeed = 0;
 let currentFlowOffset = 0;
 const currentStrengthChangeInterval = 4000;
 const obstacles = [
-  { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08 },
-  { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12 },
-  { type: "rock", x: 0.82, y: 0.35, width: 46, height: 34, rotation: 0.1 },
-  { type: "rock", x: 0.25, y: 0.65, width: 40, height: 30, rotation: 0.08 },
-  { type: "log", x: 0.67, y: 0.65, width: 102, height: 25, rotation: 0.1 },
-  { type: "log", x: 0.92, y: 0.65, width: 70, height: 21, rotation: -0.12 }
+  { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
+  { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12, speed: -26 },
+  { type: "rock", x: 0.82, y: 0.35, width: 46, height: 34, rotation: 0.1, speed: 34 },
+  { type: "rock", x: 0.25, y: 0.65, width: 40, height: 30, rotation: 0.08, speed: -30 },
+  { type: "log", x: 0.67, y: 0.65, width: 102, height: 25, rotation: 0.1, speed: 54 },
+  { type: "log", x: 0.92, y: 0.65, width: 70, height: 21, rotation: -0.12, speed: -38 }
 ];
 
 window.addEventListener("keydown", function (event) {
@@ -274,6 +274,28 @@ function drawCurrentIndicator() {
     indicatorX + indicatorHeight * 1.2,
     strengthY
   );
+}
+
+function updateObstacles(deltaSeconds) {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+
+  obstacles.forEach(function (obstacle) {
+    const horizontalExtent = (
+      Math.abs(Math.cos(obstacle.rotation)) * obstacle.width
+      + Math.abs(Math.sin(obstacle.rotation)) * obstacle.height
+    ) * scale / (2 * canvasWidth);
+    const nextX = obstacle.x + obstacle.speed * scale * deltaSeconds / canvasWidth;
+    const minX = horizontalExtent;
+    const maxX = 1 - horizontalExtent;
+
+    if (nextX > maxX) {
+      obstacle.x = minX;
+    } else if (nextX < minX) {
+      obstacle.x = maxX;
+    } else {
+      obstacle.x = nextX;
+    }
+  });
 }
 
 function drawObstacle(obstacle, scale) {
@@ -604,6 +626,7 @@ function render(time) {
   previousFrameTime = time;
   updateCurrentDirection(time);
   updateCurrentStrength(time, deltaSeconds);
+  updateObstacles(deltaSeconds);
   updatePlayer(deltaSeconds, time);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
