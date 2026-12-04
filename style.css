@@ -107,6 +107,43 @@ h1 {
   display: none;
 }
 
+.victory-screen {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: clamp(0.35rem, 2.5vw, 1.25rem);
+  color: #f1fffc;
+  background: rgba(8, 41, 54, 0.76);
+}
+
+.victory-screen[hidden] {
+  display: none;
+}
+
+.victory-screen::before {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, #ffe28a 0 3px, transparent 3.5px),
+    radial-gradient(circle, #b9f17e 0 3px, transparent 3.5px),
+    linear-gradient(45deg, transparent 43%, #ff8c69 44% 56%, transparent 57%);
+  background-position: 0 0, 30px 20px, 12px 35px;
+  background-size: 70px 95px, 90px 120px, 54px 84px;
+  animation: victory-confetti-fall 2.8s linear infinite;
+  content: "";
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+@keyframes victory-confetti-fall {
+  to {
+    background-position: 0 190px, 30px 260px, 12px 180px;
+  }
+}
+
 .start-content {
   width: min(100%, 34rem);
   margin: auto;
@@ -153,6 +190,7 @@ h1 {
 .pause-toggle,
 .resume-button,
 .play-again-button,
+.victory-play-again-button,
 .sound-toggle {
   min-height: 2.3rem;
   padding: 0.45rem 0.9rem;
@@ -186,6 +224,7 @@ h1 {
 .pause-toggle:focus-visible,
 .resume-button:focus-visible,
 .play-again-button:focus-visible,
+.victory-play-again-button:focus-visible,
 .sound-toggle:focus-visible {
   outline: 3px solid #e29b38;
   outline-offset: 3px;
@@ -295,6 +334,47 @@ h1 {
   background: #d3f8a7;
 }
 
+.victory-content {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 24rem);
+  margin: auto;
+  padding: clamp(0.55rem, 2.5vw, 1.35rem);
+  border: 1px solid rgba(219, 251, 245, 0.85);
+  border-radius: 1rem;
+  background: rgba(8, 58, 79, 0.95);
+  box-shadow: 0 0.6rem 1.5rem rgba(10, 48, 56, 0.4);
+  text-align: center;
+}
+
+.victory-content h2 {
+  margin: 0;
+  color: #ffe28a;
+  font-size: clamp(1.3rem, 5vw, 2.1rem);
+  letter-spacing: 0.07em;
+  text-shadow: 0 0 1rem rgba(255, 226, 138, 0.5);
+}
+
+.victory-message {
+  margin: 0.25rem 0 0.45rem;
+  font-size: clamp(0.62rem, 2.2vw, 0.9rem);
+  line-height: 1.25;
+}
+
+.victory-content .final-stats {
+  margin-bottom: 0.6rem;
+}
+
+.victory-play-again-button {
+  min-width: 10rem;
+  border-color: #b9f17e;
+  background: #b9f17e;
+}
+
+.victory-play-again-button:hover {
+  background: #d3f8a7;
+}
+
 .sound-toggle:hover {
   background: #d7eee8;
 }
@@ -302,4 +382,10 @@ h1 {
 .sound-toggle:disabled {
   cursor: not-allowed;
   opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .victory-screen::before {
+    animation: none;
+  }
 }

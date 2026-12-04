@@ -23,6 +23,11 @@ const finalScore = document.querySelector("#final-score");
 const finalLevel = document.querySelector("#final-level");
 const finalTime = document.querySelector("#final-time");
 const playAgainButton = document.querySelector("#play-again-button");
+const victoryScreen = document.querySelector("#victory-screen");
+const victoryScore = document.querySelector("#victory-score");
+const victoryLevel = document.querySelector("#victory-level");
+const victoryTime = document.querySelector("#victory-time");
+const victoryPlayAgainButton = document.querySelector("#victory-play-again-button");
 
 if (!(soundToggle instanceof HTMLButtonElement)) {
   throw new Error("The River Rush sound control was not found.");
@@ -45,6 +50,15 @@ if (
   || !(playAgainButton instanceof HTMLButtonElement)
 ) {
   throw new Error("The River Rush game over controls were not found.");
+}
+if (
+  !(victoryScreen instanceof HTMLElement)
+  || !(victoryScore instanceof HTMLElement)
+  || !(victoryLevel instanceof HTMLElement)
+  || !(victoryTime instanceof HTMLElement)
+  || !(victoryPlayAgainButton instanceof HTMLButtonElement)
+) {
+  throw new Error("The River Rush victory screen controls were not found.");
 }
 
 let canvasWidth = 0;
@@ -99,6 +113,7 @@ const currentStrengthChangeInterval = 4000;
 let collisionWasActive = false;
 let riverCrossed = false;
 let currentLevel = 1;
+const finalRiverLevel = 5;
 let nextLevelStartsAt = null;
 let levelStartMessageUntil = 0;
 let lives = 3;
@@ -132,6 +147,7 @@ let gameTimerRunning = false;
 let gameStarted = false;
 let gamePaused = false;
 let gameOver = false;
+let gameWon = false;
 let pauseStartedAt = null;
 let totalPausedDuration = 0;
 const damageRecoveryDuration = 1.5;
@@ -561,7 +577,13 @@ function updatePowerUps(time, deltaSeconds) {
 }
 
 function startGameTimer() {
-  if (gameTimerStartedAt === null && lives > 0 && !riverCrossed) {
+  if (
+    gameTimerStartedAt === null
+    && lives > 0
+    && !riverCrossed
+    && !gameOver
+    && !gameWon
+  ) {
     gameTimerStartedAt = performance.now();
     gameTimerRunning = true;
     nextPowerUpSpawnAt = gameTimerStartedAt + randomBetween(3500, 6000);
@@ -587,7 +609,7 @@ function formatElapsedTime(seconds) {
 }
 
 function endGame() {
-  if (gameOver || lives > 0) {
+  if (gameOver || gameWon || lives > 0) {
     return;
   }
 
@@ -609,6 +631,37 @@ function endGame() {
     });
   }
   playAgainButton.focus();
+}
+
+function winGame() {
+  if (gameWon || gameOver || lives === 0) {
+    return;
+  }
+
+  gameWon = true;
+  gamePaused = false;
+  gameTimerRunning = false;
+  pauseStartedAt = null;
+  pressedKeys.clear();
+  pauseScreen.hidden = true;
+  gameOverScreen.hidden = true;
+  pauseToggle.hidden = true;
+  victoryScore.textContent = String(score);
+  victoryLevel.textContent = `Level ${currentLevel}`;
+  victoryTime.textContent = formatElapsedTime(elapsedGameSeconds);
+  victoryScreen.hidden = false;
+  updateAmbientAudio();
+  if (audioContext && audioContext.state === "running") {
+    const victoryAudioContext = audioContext;
+    window.setTimeout(function () {
+      if (gameWon && victoryAudioContext.state === "running") {
+        victoryAudioContext.suspend().catch(function (error) {
+          console.warn("River Rush audio could not stop:", error);
+        });
+      }
+    }, 500);
+  }
+  victoryPlayAgainButton.focus();
 }
 
 function getLevelTheme() {
@@ -648,7 +701,7 @@ function getCurrentChangeInterval() {
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
-  if (gameStarted && gameOver) {
+  if (gameStarted && (gameOver || gameWon)) {
     if (movementKeys.has(key) || key === "p" || key === "escape") {
       event.preventDefault();
     }
@@ -681,7 +734,7 @@ function getGameTime(time) {
 }
 
 function pauseGame() {
-  if (!gameStarted || gamePaused || gameOver) {
+  if (!gameStarted || gamePaused || gameOver || gameWon) {
     return;
   }
 
@@ -702,7 +755,7 @@ function pauseGame() {
 }
 
 function resumeGame() {
-  if (!gamePaused || gameOver) {
+  if (!gamePaused || gameOver || gameWon) {
     return;
   }
 
@@ -742,14 +795,16 @@ function startGame() {
 }
 
 function restartGame() {
-  if (!gameOver) {
+  if (!gameOver && !gameWon) {
     return;
   }
 
   gameOver = false;
+  gameWon = false;
   gamePaused = false;
   gameStarted = true;
   gameOverScreen.hidden = true;
+  victoryScreen.hidden = true;
   pauseScreen.hidden = true;
   startScreen.hidden = true;
   pauseToggle.hidden = false;
@@ -801,6 +856,7 @@ startButton.addEventListener("click", startGame);
 pauseToggle.addEventListener("click", pauseGame);
 resumeButton.addEventListener("click", resumeGame);
 playAgainButton.addEventListener("click", restartGame);
+victoryPlayAgainButton.addEventListener("click", restartGame);
 
 soundToggle.addEventListener("click", function () {
   if (!audioUnavailable) {
@@ -1553,6 +1609,12 @@ function updateRiverCrossing(time) {
     riverCrossed = true;
     playSoundEffect("crossing");
     score += riverCrossingPoints;
+    if (currentLevel >= finalRiverLevel) {
+      updateGameTimer(time);
+      winGame();
+      return;
+    }
+
     currentLevel += 1;
     levelStartMessageUntil = 0;
     nextLevelStartsAt = time + levelTransitionDuration;
@@ -1877,7 +1939,7 @@ function render(time) {
     return;
   }
 
-  if (gameOver) {
+  if (gameOver || gameWon) {
     previousFrameTime = time;
     window.requestAnimationFrame(render);
     return;
@@ -1902,6 +1964,12 @@ function render(time) {
   updatePowerUps(gameTime, deltaSeconds);
   updateCollisionResponse(gameTime);
   updateRiverCrossing(gameTime);
+  if (gameWon) {
+    previousFrameTime = time;
+    window.requestAnimationFrame(render);
+    return;
+  }
+
   updateGameTimer(gameTime);
   if (lives === 0) {
     endGame();
