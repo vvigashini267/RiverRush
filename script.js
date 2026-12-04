@@ -105,6 +105,39 @@ function drawWater(time) {
     }
     context.stroke();
   }
+
+  const rippleRows = 14;
+  const rippleSpacing = canvasHeight / rippleRows;
+  const rippleLength = canvasWidth * 0.07;
+  const rippleAmplitude = Math.min(2.5, canvasHeight * 0.004);
+
+  for (let row = 0; row < rippleRows; row += 1) {
+    const y = (row * rippleSpacing + time * 0.012) % (canvasHeight + rippleSpacing) - rippleSpacing;
+    const phase = time * 0.0015 + row * 0.7;
+
+    for (let ripple = 0; ripple < 6; ripple += 1) {
+      const x = ripple * canvasWidth / 6
+        + (row % 2) * canvasWidth / 12
+        + Math.sin(phase + ripple) * 3;
+      context.strokeStyle = (row + ripple) % 3 === 0
+        ? "rgba(224, 255, 250, 0.26)"
+        : "rgba(13, 105, 137, 0.16)";
+      context.lineWidth = Math.max(1, canvasWidth * 0.0018);
+      context.beginPath();
+
+      for (let point = 0; point <= 4; point += 1) {
+        const progress = point / 4;
+        const rippleY = y + Math.sin(progress * Math.PI * 2 + phase) * rippleAmplitude;
+        if (point === 0) {
+          context.moveTo(x + rippleLength * progress, rippleY);
+        } else {
+          context.lineTo(x + rippleLength * progress, rippleY);
+        }
+      }
+
+      context.stroke();
+    }
+  }
 }
 
 function drawBank(side, time) {
