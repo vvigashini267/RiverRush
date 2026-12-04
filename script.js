@@ -45,6 +45,12 @@ let previousFrameTime = null;
 let currentDirection = 1;
 let currentChangedAt = null;
 const currentChangeInterval = 5000;
+const minimumCurrentChangeInterval = 2000;
+const currentChangeIntervalDecreasePerLevel = 250;
+const obstacleSpeedIncreasePerLevel = 0.04;
+const maximumObstacleSpeedMultiplier = 1.5;
+const currentStrengthIncreasePerLevel = 0.04;
+const maximumCurrentStrengthMultiplier = 1.4;
 const currentStrengthLevels = [
   { label: "WEAK", speedMultiplier: 0.35, playerDrift: 0.08 },
   { label: "MEDIUM", speedMultiplier: 1, playerDrift: 0.2 },
@@ -127,6 +133,37 @@ function getLevelTheme() {
   return levelThemes[(currentLevel - 1) % levelThemes.length];
 }
 
+function getDifficultyLabel() {
+  if (currentLevel >= 6) {
+    return "HARD";
+  }
+  if (currentLevel >= 3) {
+    return "MEDIUM";
+  }
+  return "EASY";
+}
+
+function getObstacleSpeedMultiplier() {
+  return Math.min(
+    maximumObstacleSpeedMultiplier,
+    1 + (currentLevel - 1) * obstacleSpeedIncreasePerLevel
+  );
+}
+
+function getCurrentStrengthMultiplier() {
+  return Math.min(
+    maximumCurrentStrengthMultiplier,
+    1 + (currentLevel - 1) * currentStrengthIncreasePerLevel
+  );
+}
+
+function getCurrentChangeInterval() {
+  return Math.max(
+    minimumCurrentChangeInterval,
+    currentChangeInterval - (currentLevel - 1) * currentChangeIntervalDecreasePerLevel
+  );
+}
+
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
   if (movementKeys.has(key)) {
@@ -150,12 +187,13 @@ function updateCurrentDirection(time) {
     return;
   }
 
-  const changes = Math.floor((time - currentChangedAt) / currentChangeInterval);
+  const interval = getCurrentChangeInterval();
+  const changes = Math.floor((time - currentChangedAt) / interval);
   if (changes > 0) {
     if (changes % 2 === 1) {
       currentDirection *= -1;
     }
-    currentChangedAt += changes * currentChangeInterval;
+    currentChangedAt += changes * interval;
   }
 }
 
@@ -170,7 +208,9 @@ function updateCurrentStrength(time, deltaSeconds) {
     }
   }
 
-  const targetSpeed = canvasWidth * 0.18 * currentStrengthLevels[currentStrengthIndex].speedMultiplier;
+  const targetSpeed = canvasWidth * 0.18
+    * currentStrengthLevels[currentStrengthIndex].speedMultiplier
+    * getCurrentStrengthMultiplier();
   if (currentFlowSpeed === 0) {
     currentFlowSpeed = targetSpeed;
   } else {
@@ -322,15 +362,17 @@ function drawCurrentIndicator(time) {
   const hasStatus = statusText !== "";
   const lines = [
     currentDirection > 0 ? "CURRENT: RIGHT" : "CURRENT: LEFT",
-    `STRENGTH: ${currentStrengthLevels[currentStrengthIndex].label}`
+    `STRENGTH: ${currentStrengthLevels[currentStrengthIndex].label}`,
+    `DIFFICULTY: ${getDifficultyLabel()}`
   ];
   if (statusText) {
     lines.push(statusText);
   }
 
   const playerCenterX = player.x + player.width * Math.min(canvasWidth / 800, canvasHeight / 600) / 2;
-  const placeRight = (player.isInSafeZone && player.safeZoneIndex === 0)
-    || (hasStatus && playerCenterX < canvasWidth / 2);
+  const placeRight = player.isInSafeZone
+    ? player.safeZoneIndex === 0
+    : !hasStatus || playerCenterX < canvasWidth / 2;
   const indicatorX = placeRight ? rightX : leftX;
   const indicatorWidth = Math.min(220, placeRight ? rightWidth : leftWidth);
   const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
@@ -484,13 +526,14 @@ function drawGameTimer() {
 
 function updateObstacles(deltaSeconds) {
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const speedMultiplier = getObstacleSpeedMultiplier();
 
   obstacles.forEach(function (obstacle) {
     const horizontalExtent = (
       Math.abs(Math.cos(obstacle.rotation)) * obstacle.width
       + Math.abs(Math.sin(obstacle.rotation)) * obstacle.height
     ) * scale / (2 * canvasWidth);
-    const nextX = obstacle.x + obstacle.speed * scale * deltaSeconds / canvasWidth;
+    const nextX = obstacle.x + obstacle.speed * speedMultiplier * scale * deltaSeconds / canvasWidth;
     const minX = horizontalExtent;
     const maxX = 1 - horizontalExtent;
 
@@ -688,6 +731,8 @@ function beginNextLevel(time) {
   riverCrossed = false;
   nextLevelStartsAt = null;
   levelStartMessageUntil = time + levelStartMessageDuration;
+  currentChangedAt = time;
+  currentStrengthChangedAt = time;
   pressedKeys.clear();
   positionPlayerAtStart();
 
@@ -1017,7 +1062,9 @@ function updatePlayer(deltaSeconds, time) {
   const inRiver = centerY > getShoreY("top", centerX, time) + 7
     && centerY < getShoreY("bottom", centerX, time) - 7;
   const targetDrift = inRiver && !player.isInSafeZone
-    ? currentDirection * player.speed * scale * currentStrengthLevels[currentStrengthIndex].playerDrift
+    ? currentDirection * player.speed * scale
+      * currentStrengthLevels[currentStrengthIndex].playerDrift
+      * getCurrentStrengthMultiplier()
     : 0;
   const driftTransition = 1 - Math.exp(-6 * deltaSeconds);
   player.currentDrift += (targetDrift - player.currentDrift) * driftTransition;
