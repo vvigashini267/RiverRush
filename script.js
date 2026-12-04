@@ -95,21 +95,113 @@ let elapsedGameSeconds = 0;
 let gameTimerStartedAt = null;
 let gameTimerRunning = false;
 const damageRecoveryDuration = 1.5;
-const obstacles = [
-  { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
-  { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12, speed: -26 },
-  { type: "rock", x: 0.82, y: 0.35, width: 46, height: 34, rotation: 0.1, speed: 34 },
-  { type: "rock", x: 0.25, y: 0.65, width: 40, height: 30, rotation: 0.08, speed: -30 },
-  { type: "log", x: 0.67, y: 0.65, width: 102, height: 25, rotation: 0.1, speed: 54 },
-  { type: "log", x: 0.92, y: 0.65, width: 70, height: 21, rotation: -0.12, speed: -38 }
-];
-const obstacleStartPositions = obstacles.map(function (obstacle) {
-  return obstacle.x;
-});
+const obstacles = [];
 const safeZones = [
   { x: 0.34, y: 0.32, width: 170, height: 80 },
   { x: 0.66, y: 0.68, width: 170, height: 80 }
 ];
+
+function getObstacleHalfExtents(obstacle, scale) {
+  const cosine = Math.abs(Math.cos(obstacle.rotation));
+  const sine = Math.abs(Math.sin(obstacle.rotation));
+  return {
+    width: (obstacle.width * cosine + obstacle.height * sine) * scale / 2,
+    height: (obstacle.width * sine + obstacle.height * cosine) * scale / 2
+  };
+}
+
+function randomBetween(minimum, maximum) {
+  return minimum + Math.random() * (maximum - minimum);
+}
+
+function getRandomObstacle() {
+  const type = Math.random() < 0.5 ? "log" : "rock";
+  const isLog = type === "log";
+  return {
+    type,
+    x: 0,
+    y: 0,
+    width: isLog ? randomBetween(76, 124) : randomBetween(30, 52),
+    height: isLog ? randomBetween(18, 30) : randomBetween(24, 42),
+    rotation: randomBetween(-0.12, 0.12),
+    speed: randomBetween(26, 50) * (Math.random() < 0.5 ? -1 : 1)
+  };
+}
+
+function getObstacleCountForDifficulty() {
+  if (getDifficultyLabel() === "HARD") {
+    return 10;
+  }
+  return getDifficultyLabel() === "MEDIUM" ? 8 : 6;
+}
+
+function generateObstacles() {
+  obstacles.length = 0;
+  if (canvasWidth <= 0 || canvasHeight <= 0) {
+    return;
+  }
+
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const playerCenterX = player.x + player.width * scale / 2;
+  const playerCenterY = player.y + (player.height + 6) * scale / 2;
+  const bankMargin = Math.max(14, 24 * scale);
+  const edgeMargin = Math.max(8, 10 * scale);
+  const targetCount = getObstacleCountForDifficulty();
+  let attempts = 0;
+  const maximumAttempts = targetCount * 80;
+
+  while (obstacles.length < targetCount && attempts < maximumAttempts) {
+    attempts += 1;
+    const obstacle = getRandomObstacle();
+    const halfExtents = getObstacleHalfExtents(obstacle, scale);
+    const minimumX = halfExtents.width + edgeMargin;
+    const maximumX = canvasWidth - halfExtents.width - edgeMargin;
+    const minimumY = canvasHeight * 0.25 + halfExtents.height + bankMargin;
+    const maximumY = canvasHeight * 0.75 - halfExtents.height - bankMargin;
+    if (maximumX <= minimumX || maximumY <= minimumY) {
+      break;
+    }
+
+    const centerX = randomBetween(minimumX, maximumX);
+    const centerY = randomBetween(minimumY, maximumY);
+    const overlapsPlayer = Math.abs(centerX - playerCenterX)
+        < halfExtents.width + player.width * scale / 2 + 14 * scale
+      && Math.abs(centerY - playerCenterY)
+        < halfExtents.height + (player.height + 6) * scale / 2 + 14 * scale;
+    if (overlapsPlayer) {
+      continue;
+    }
+
+    const overlapsSafeZone = safeZones.some(function (zone) {
+      const zoneCenterX = zone.x * canvasWidth;
+      const zoneCenterY = zone.y * canvasHeight;
+      return Math.abs(centerX - zoneCenterX)
+          < halfExtents.width + zone.width * scale / 2 + 18 * scale
+        && Math.abs(centerY - zoneCenterY)
+          < halfExtents.height + zone.height * scale / 2 + 14 * scale;
+    });
+    if (overlapsSafeZone) {
+      continue;
+    }
+
+    const overlapsObstacle = obstacles.some(function (existing) {
+      const existingCenterX = existing.x * canvasWidth;
+      const existingCenterY = existing.y * canvasHeight;
+      const existingHalfExtents = getObstacleHalfExtents(existing, scale);
+      return Math.abs(centerX - existingCenterX)
+          < halfExtents.width + existingHalfExtents.width + 20 * scale
+        && Math.abs(centerY - existingCenterY)
+          < halfExtents.height + existingHalfExtents.height + 16 * scale;
+    });
+    if (overlapsObstacle) {
+      continue;
+    }
+
+    obstacle.x = centerX / canvasWidth;
+    obstacle.y = centerY / canvasHeight;
+    obstacles.push(obstacle);
+  }
+}
 
 function startGameTimer() {
   if (gameTimerStartedAt === null && lives > 0 && !riverCrossed) {
@@ -529,10 +621,8 @@ function updateObstacles(deltaSeconds) {
   const speedMultiplier = getObstacleSpeedMultiplier();
 
   obstacles.forEach(function (obstacle) {
-    const horizontalExtent = (
-      Math.abs(Math.cos(obstacle.rotation)) * obstacle.width
-      + Math.abs(Math.sin(obstacle.rotation)) * obstacle.height
-    ) * scale / (2 * canvasWidth);
+    const halfExtents = getObstacleHalfExtents(obstacle, scale);
+    const horizontalExtent = halfExtents.width / canvasWidth;
     const nextX = obstacle.x + obstacle.speed * speedMultiplier * scale * deltaSeconds / canvasWidth;
     const minX = horizontalExtent;
     const maxX = 1 - horizontalExtent;
@@ -560,18 +650,13 @@ function detectPlayerObstacleCollision() {
   let hasCollision = false;
 
   obstacles.forEach(function (obstacle) {
-    const width = obstacle.width * scale;
-    const height = obstacle.height * scale;
-    const cosine = Math.abs(Math.cos(obstacle.rotation));
-    const sine = Math.abs(Math.sin(obstacle.rotation));
-    const halfWidth = (width * cosine + height * sine) / 2;
-    const halfHeight = (width * sine + height * cosine) / 2;
+    const halfExtents = getObstacleHalfExtents(obstacle, scale);
     const centerX = obstacle.x * canvasWidth;
     const centerY = obstacle.y * canvasHeight;
-    const obstacleLeft = centerX - halfWidth;
-    const obstacleRight = centerX + halfWidth;
-    const obstacleTop = centerY - halfHeight;
-    const obstacleBottom = centerY + halfHeight;
+    const obstacleLeft = centerX - halfExtents.width;
+    const obstacleRight = centerX + halfExtents.width;
+    const obstacleTop = centerY - halfExtents.height;
+    const obstacleBottom = centerY + halfExtents.height;
 
     if (
       playerLeft <= obstacleRight
@@ -745,9 +830,7 @@ function beginNextLevel(time) {
   player.damageRecoveryRemaining = 0;
   collisionWasActive = false;
 
-  obstacles.forEach(function (obstacle, index) {
-    obstacle.x = obstacleStartPositions[index];
-  });
+  generateObstacles();
 }
 
 function updateRiverCrossing(time) {
@@ -1112,4 +1195,5 @@ function render(time) {
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
+generateObstacles();
 window.requestAnimationFrame(render);
