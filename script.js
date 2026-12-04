@@ -38,6 +38,16 @@ let previousFrameTime = null;
 let currentDirection = 1;
 let currentChangedAt = null;
 const currentChangeInterval = 5000;
+const currentStrengthLevels = [
+  { label: "WEAK", speedMultiplier: 0.35 },
+  { label: "MEDIUM", speedMultiplier: 1 },
+  { label: "STRONG", speedMultiplier: 1.8 }
+];
+let currentStrengthIndex = 1;
+let currentStrengthChangedAt = null;
+let currentFlowSpeed = 0;
+let currentFlowOffset = 0;
+const currentStrengthChangeInterval = 4000;
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
@@ -68,6 +78,28 @@ function updateCurrentDirection(time) {
     }
     currentChangedAt += changes * currentChangeInterval;
   }
+}
+
+function updateCurrentStrength(time, deltaSeconds) {
+  if (currentStrengthChangedAt === null) {
+    currentStrengthChangedAt = time;
+  } else {
+    const changes = Math.floor((time - currentStrengthChangedAt) / currentStrengthChangeInterval);
+    if (changes > 0) {
+      currentStrengthIndex = (currentStrengthIndex + changes) % currentStrengthLevels.length;
+      currentStrengthChangedAt += changes * currentStrengthChangeInterval;
+    }
+  }
+
+  const targetSpeed = canvasWidth * 0.18 * currentStrengthLevels[currentStrengthIndex].speedMultiplier;
+  if (currentFlowSpeed === 0) {
+    currentFlowSpeed = targetSpeed;
+  } else {
+    const transition = 1 - Math.exp(-3 * deltaSeconds);
+    currentFlowSpeed += (targetSpeed - currentFlowSpeed) * transition;
+  }
+
+  currentFlowOffset += currentFlowSpeed * deltaSeconds * currentDirection;
 }
 
 function getShoreY(side, x, time) {
@@ -158,11 +190,11 @@ function drawWater(time) {
   }
 }
 
-function drawCurrentArrows(time) {
+function drawCurrentArrows() {
   const arrowLength = Math.min(38, canvasWidth * 0.08);
   const trackLength = canvasWidth + arrowLength;
   const spacing = trackLength / 3;
-  const travel = (time * 0.06) % trackLength;
+  const travel = ((currentFlowOffset % trackLength) + trackLength) % trackLength;
   const direction = currentDirection;
 
   context.strokeStyle = "rgba(226, 255, 250, 0.58)";
@@ -188,10 +220,11 @@ function drawCurrentArrows(time) {
 
 function drawCurrentIndicator() {
   const indicatorWidth = Math.min(canvasWidth * 0.78, 250);
-  const indicatorHeight = Math.min(44, Math.max(30, canvasHeight * 0.12));
+  const indicatorHeight = Math.min(54, Math.max(42, canvasHeight * 0.18));
   const indicatorX = (canvasWidth - indicatorWidth) / 2;
   const indicatorY = (canvasHeight - indicatorHeight) / 2;
-  const centerY = indicatorY + indicatorHeight / 2;
+  const directionY = indicatorY + indicatorHeight * 0.36;
+  const strengthY = indicatorY + indicatorHeight * 0.72;
 
   context.fillStyle = "rgba(8, 58, 79, 0.82)";
   context.beginPath();
@@ -208,21 +241,29 @@ function drawCurrentIndicator() {
   context.lineCap = "round";
   context.lineJoin = "round";
   context.beginPath();
-  context.moveTo(arrowX - currentDirection * arrowSize, centerY);
-  context.lineTo(arrowX + currentDirection * arrowSize, centerY);
-  context.moveTo(arrowX + currentDirection * arrowSize * 0.25, centerY - arrowSize * 0.7);
-  context.lineTo(arrowX + currentDirection * arrowSize, centerY);
-  context.lineTo(arrowX + currentDirection * arrowSize * 0.25, centerY + arrowSize * 0.7);
+  context.moveTo(arrowX - currentDirection * arrowSize, directionY);
+  context.lineTo(arrowX + currentDirection * arrowSize, directionY);
+  context.moveTo(arrowX + currentDirection * arrowSize * 0.25, directionY - arrowSize * 0.7);
+  context.lineTo(arrowX + currentDirection * arrowSize, directionY);
+  context.lineTo(arrowX + currentDirection * arrowSize * 0.25, directionY + arrowSize * 0.7);
   context.stroke();
 
   context.fillStyle = "#f1fffc";
-  context.font = `bold ${Math.min(14, Math.max(9, indicatorWidth * 0.06))}px system-ui, sans-serif`;
+  const directionFontSize = Math.min(14, Math.max(9, indicatorWidth * 0.06));
+  context.font = `bold ${directionFontSize}px system-ui, sans-serif`;
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
     currentDirection > 0 ? "CURRENT: RIGHT" : "CURRENT: LEFT",
     indicatorX + indicatorHeight * 1.2,
-    centerY
+    directionY
+  );
+  context.fillStyle = "rgba(241, 255, 252, 0.86)";
+  context.font = `600 ${Math.max(8, directionFontSize * 0.78)}px system-ui, sans-serif`;
+  context.fillText(
+    `STRENGTH: ${currentStrengthLevels[currentStrengthIndex].label}`,
+    indicatorX + indicatorHeight * 1.2,
+    strengthY
   );
 }
 
@@ -451,11 +492,12 @@ function render(time) {
     : Math.min((time - previousFrameTime) / 1000, 0.05);
   previousFrameTime = time;
   updateCurrentDirection(time);
+  updateCurrentStrength(time, deltaSeconds);
   updatePlayer(deltaSeconds);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
-  drawCurrentArrows(time);
+  drawCurrentArrows();
   drawBank("top", time);
   drawBank("bottom", time);
   drawCurrentIndicator();
