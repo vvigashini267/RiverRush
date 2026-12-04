@@ -58,6 +58,8 @@ const currentStrengthChangeInterval = 4000;
 let collisionWasActive = false;
 let riverCrossed = false;
 let lives = 3;
+let score = 0;
+const riverCrossingPoints = 100;
 const damageRecoveryDuration = 1.5;
 const obstacles = [
   { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
@@ -357,6 +359,33 @@ function drawLives() {
   }
 }
 
+function drawScore() {
+  const badgeWidth = Math.min(150, Math.max(100, canvasWidth * 0.2));
+  const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
+  const badgeScale = badgeWidth / 150;
+  const badgeX = canvasWidth - badgeWidth - 8;
+  const badgeY = 4;
+  const centerY = badgeY + badgeHeight / 2;
+
+  context.fillStyle = "rgba(8, 58, 79, 0.82)";
+  context.beginPath();
+  context.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, badgeHeight / 2);
+  context.fill();
+  context.strokeStyle = "rgba(219, 251, 245, 0.8)";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.fillStyle = "#f1fffc";
+  context.font = `bold ${Math.max(8, 12 * badgeScale)}px system-ui, sans-serif`;
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText("SCORE", badgeX + 10 * badgeScale, centerY);
+
+  context.font = `bold ${Math.max(8, 14 * badgeScale)}px system-ui, sans-serif`;
+  context.textAlign = "right";
+  context.fillText(String(score), badgeX + badgeWidth - 10 * badgeScale, centerY);
+}
+
 function updateObstacles(deltaSeconds) {
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
 
@@ -570,6 +599,7 @@ function updateRiverCrossing(time) {
   const destinationLandEdge = getShoreY("top", centerX, time) - 9;
   if (playerBottom <= destinationLandEdge) {
     riverCrossed = true;
+    score += riverCrossingPoints;
   }
 }
 
@@ -881,6 +911,7 @@ function render(time) {
   drawObstacles();
   drawSafeZones();
   drawLives();
+  drawScore();
   drawCurrentIndicator();
   drawPlayer(time);
   window.requestAnimationFrame(render);
