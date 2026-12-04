@@ -60,6 +60,9 @@ let riverCrossed = false;
 let lives = 3;
 let score = 0;
 const riverCrossingPoints = 100;
+let elapsedGameSeconds = 0;
+let gameTimerStartedAt = null;
+let gameTimerRunning = false;
 const damageRecoveryDuration = 1.5;
 const obstacles = [
   { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
@@ -74,11 +77,30 @@ const safeZones = [
   { x: 0.66, y: 0.68, width: 170, height: 80 }
 ];
 
+function startGameTimer() {
+  if (gameTimerStartedAt === null && lives > 0 && !riverCrossed) {
+    gameTimerStartedAt = performance.now();
+    gameTimerRunning = true;
+  }
+}
+
+function updateGameTimer(time) {
+  if (!gameTimerRunning) {
+    return;
+  }
+
+  elapsedGameSeconds = Math.max(0, (time - gameTimerStartedAt) / 1000);
+  if (lives === 0 || riverCrossed) {
+    gameTimerRunning = false;
+  }
+}
+
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
   if (movementKeys.has(key)) {
     event.preventDefault();
     pressedKeys.add(key);
+    startGameTimer();
   }
 });
 
@@ -384,6 +406,36 @@ function drawScore() {
   context.font = `bold ${Math.max(8, 14 * badgeScale)}px system-ui, sans-serif`;
   context.textAlign = "right";
   context.fillText(String(score), badgeX + badgeWidth - 10 * badgeScale, centerY);
+}
+
+function drawGameTimer() {
+  const badgeWidth = Math.min(120, Math.max(84, canvasWidth * 0.15));
+  const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
+  const badgeScale = badgeWidth / 120;
+  const badgeX = (canvasWidth - badgeWidth) / 2;
+  const badgeY = 4;
+  const centerY = badgeY + badgeHeight / 2;
+  const totalSeconds = Math.floor(elapsedGameSeconds);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+
+  context.fillStyle = "rgba(8, 58, 79, 0.82)";
+  context.beginPath();
+  context.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, badgeHeight / 2);
+  context.fill();
+  context.strokeStyle = "rgba(219, 251, 245, 0.8)";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.fillStyle = "#f1fffc";
+  context.font = `bold ${Math.max(8, 10 * badgeScale)}px system-ui, sans-serif`;
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText("TIME", badgeX + 8 * badgeScale, centerY);
+
+  context.font = `bold ${Math.max(8, 12 * badgeScale)}px system-ui, sans-serif`;
+  context.textAlign = "right";
+  context.fillText(`${minutes}:${seconds}`, badgeX + badgeWidth - 8 * badgeScale, centerY);
 }
 
 function updateObstacles(deltaSeconds) {
@@ -902,6 +954,7 @@ function render(time) {
   updateSafeZoneState();
   updateCollisionResponse(time);
   updateRiverCrossing(time);
+  updateGameTimer(time);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
@@ -912,6 +965,7 @@ function render(time) {
   drawSafeZones();
   drawLives();
   drawScore();
+  drawGameTimer();
   drawCurrentIndicator();
   drawPlayer(time);
   window.requestAnimationFrame(render);
