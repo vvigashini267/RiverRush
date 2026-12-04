@@ -15,6 +15,13 @@ if (!context) {
 let canvasWidth = 0;
 let canvasHeight = 0;
 
+const player = {
+  x: 0,
+  y: 0,
+  width: 44,
+  height: 64
+};
+
 function getShoreY(side, x, time) {
   const isTopBank = side === "top";
   const baseY = canvasHeight * (isTopBank ? 0.25 : 0.75);
@@ -34,6 +41,10 @@ function resizeCanvas() {
   canvas.width = Math.round(bounds.width * pixelRatio);
   canvas.height = Math.round(bounds.height * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  player.x = canvasWidth * 0.24 - player.width * scale / 2;
+  player.y = canvasHeight * 0.87 - player.height * scale / 2;
 }
 
 function drawWater(time) {
@@ -169,11 +180,98 @@ function drawBank(side, time) {
   context.fillText(isTopBank ? "DESTINATION" : "START", labelX + labelWidth / 2, labelY + labelHeight / 2);
 }
 
+function drawPlayer() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const centerX = player.x + player.width * scale / 2;
+  const top = player.y;
+  const feetY = top + player.height * scale;
+  const outline = "#263b42";
+
+  context.fillStyle = "rgba(25, 55, 42, 0.28)";
+  context.beginPath();
+  context.ellipse(centerX, feetY + 2 * scale, 16 * scale, 4 * scale, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.lineCap = "round";
+  context.lineWidth = 7 * scale;
+  context.strokeStyle = "#294e72";
+  context.beginPath();
+  context.moveTo(centerX - 5 * scale, top + 39 * scale);
+  context.lineTo(centerX - 6 * scale, feetY - 7 * scale);
+  context.moveTo(centerX + 5 * scale, top + 39 * scale);
+  context.lineTo(centerX + 7 * scale, feetY - 7 * scale);
+  context.stroke();
+
+  context.lineWidth = 5 * scale;
+  context.strokeStyle = "#3e342c";
+  context.beginPath();
+  context.moveTo(centerX - 6 * scale, feetY - 7 * scale);
+  context.lineTo(centerX - 10 * scale, feetY - 3 * scale);
+  context.moveTo(centerX + 7 * scale, feetY - 7 * scale);
+  context.lineTo(centerX + 11 * scale, feetY - 3 * scale);
+  context.stroke();
+
+  context.fillStyle = "#b66b3e";
+  context.beginPath();
+  context.roundRect(centerX + 7 * scale, top + 25 * scale, 11 * scale, 20 * scale, 4 * scale);
+  context.fill();
+  context.strokeStyle = outline;
+  context.lineWidth = 1.5 * scale;
+  context.stroke();
+
+  context.fillStyle = "#f08a3c";
+  context.beginPath();
+  context.moveTo(centerX - 10 * scale, top + 24 * scale);
+  context.lineTo(centerX - 7 * scale, top + 19 * scale);
+  context.lineTo(centerX + 7 * scale, top + 19 * scale);
+  context.lineTo(centerX + 11 * scale, top + 24 * scale);
+  context.lineTo(centerX + 8 * scale, top + 41 * scale);
+  context.lineTo(centerX - 8 * scale, top + 41 * scale);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = outline;
+  context.lineWidth = 2 * scale;
+  context.stroke();
+
+  context.lineCap = "round";
+  context.lineWidth = 6 * scale;
+  context.strokeStyle = "#f2b27f";
+  context.beginPath();
+  context.moveTo(centerX - 10 * scale, top + 25 * scale);
+  context.lineTo(centerX - 15 * scale, top + 37 * scale);
+  context.moveTo(centerX + 10 * scale, top + 25 * scale);
+  context.lineTo(centerX + 15 * scale, top + 36 * scale);
+  context.stroke();
+
+  context.fillStyle = "#f2b27f";
+  context.beginPath();
+  context.arc(centerX, top + 12 * scale, 9 * scale, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = outline;
+  context.lineWidth = 1.5 * scale;
+  context.stroke();
+
+  context.fillStyle = "#46352d";
+  context.beginPath();
+  context.arc(centerX, top + 9 * scale, 9 * scale, Math.PI, Math.PI * 2);
+  context.lineTo(centerX + 8 * scale, top + 12 * scale);
+  context.quadraticCurveTo(centerX, top + 7 * scale, centerX - 8 * scale, top + 12 * scale);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = outline;
+  context.beginPath();
+  context.arc(centerX - 3 * scale, top + 13 * scale, 1 * scale, 0, Math.PI * 2);
+  context.arc(centerX + 3 * scale, top + 13 * scale, 1 * scale, 0, Math.PI * 2);
+  context.fill();
+}
+
 function render(time) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
   drawBank("top", time);
   drawBank("bottom", time);
+  drawPlayer();
   window.requestAnimationFrame(render);
 }
 
