@@ -20,7 +20,8 @@ const player = {
   y: 0,
   width: 44,
   height: 64,
-  speed: 280
+  speed: 280,
+  currentDrift: 0
 };
 
 const pressedKeys = new Set();
@@ -39,9 +40,9 @@ let currentDirection = 1;
 let currentChangedAt = null;
 const currentChangeInterval = 5000;
 const currentStrengthLevels = [
-  { label: "WEAK", speedMultiplier: 0.35 },
-  { label: "MEDIUM", speedMultiplier: 1 },
-  { label: "STRONG", speedMultiplier: 1.8 }
+  { label: "WEAK", speedMultiplier: 0.35, playerDrift: 0.08 },
+  { label: "MEDIUM", speedMultiplier: 1, playerDrift: 0.2 },
+  { label: "STRONG", speedMultiplier: 1.8, playerDrift: 0.4 }
 ];
 let currentStrengthIndex = 1;
 let currentStrengthChangedAt = null;
@@ -456,7 +457,7 @@ function drawPlayer() {
   context.fill();
 }
 
-function updatePlayer(deltaSeconds) {
+function updatePlayer(deltaSeconds, time) {
   let horizontal = 0;
   let vertical = 0;
 
@@ -474,16 +475,24 @@ function updatePlayer(deltaSeconds) {
   }
 
   const directionLength = Math.hypot(horizontal, vertical);
-  if (directionLength === 0) {
-    return;
-  }
-
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
-  const distance = player.speed * scale * deltaSeconds / directionLength;
+  const centerX = player.x + player.width * scale / 2;
+  const centerY = player.y + player.height * scale / 2;
+  const inRiver = centerY > getShoreY("top", centerX, time) + 7
+    && centerY < getShoreY("bottom", centerX, time) - 7;
+  const targetDrift = inRiver
+    ? currentDirection * player.speed * scale * currentStrengthLevels[currentStrengthIndex].playerDrift
+    : 0;
+  const driftTransition = 1 - Math.exp(-6 * deltaSeconds);
+  player.currentDrift += (targetDrift - player.currentDrift) * driftTransition;
+
+  const inputSpeed = directionLength > 0 ? player.speed * scale / directionLength : 0;
+  const horizontalDistance = (horizontal * inputSpeed + player.currentDrift) * deltaSeconds;
+  const verticalDistance = vertical * inputSpeed * deltaSeconds;
   const maxX = Math.max(0, canvasWidth - player.width * scale);
   const maxY = Math.max(0, canvasHeight - (player.height + 6) * scale);
-  player.x = Math.max(0, Math.min(maxX, player.x + horizontal * distance));
-  player.y = Math.max(0, Math.min(maxY, player.y + vertical * distance));
+  player.x = Math.max(0, Math.min(maxX, player.x + horizontalDistance));
+  player.y = Math.max(0, Math.min(maxY, player.y + verticalDistance));
 }
 
 function render(time) {
@@ -493,7 +502,7 @@ function render(time) {
   previousFrameTime = time;
   updateCurrentDirection(time);
   updateCurrentStrength(time, deltaSeconds);
-  updatePlayer(deltaSeconds);
+  updatePlayer(deltaSeconds, time);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
