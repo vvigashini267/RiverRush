@@ -13,7 +13,7 @@ body {
 }
 
 .game {
-  width: min(100% - 2rem, 800px);
+  width: min(100% - 2rem, 800px, calc(133.333vh - 8rem));
   text-align: center;
 }
 
