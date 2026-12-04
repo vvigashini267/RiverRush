@@ -55,6 +55,7 @@ let currentFlowSpeed = 0;
 let currentFlowOffset = 0;
 const currentStrengthChangeInterval = 4000;
 let collisionWasActive = false;
+let riverCrossed = false;
 const obstacles = [
   { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
   { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12, speed: -26 },
@@ -239,13 +240,14 @@ function drawCurrentArrows() {
 
 function drawCurrentIndicator() {
   const indicatorWidth = Math.min(canvasWidth * 0.78, 250);
-  const indicatorHeight = player.isInSafeZone
-    ? Math.min(62, Math.max(54, canvasHeight * 0.23))
+  const showStatus = player.isInSafeZone || riverCrossed;
+  const indicatorHeight = showStatus
+    ? Math.min(70, Math.max(58, canvasHeight * 0.26))
     : Math.min(54, Math.max(42, canvasHeight * 0.18));
   const indicatorX = (canvasWidth - indicatorWidth) / 2;
   const indicatorY = (canvasHeight - indicatorHeight) / 2;
-  const directionY = indicatorY + indicatorHeight * (player.isInSafeZone ? 0.25 : 0.36);
-  const strengthY = indicatorY + indicatorHeight * (player.isInSafeZone ? 0.53 : 0.72);
+  const directionY = indicatorY + indicatorHeight * (showStatus ? 0.25 : 0.36);
+  const strengthY = indicatorY + indicatorHeight * (showStatus ? 0.53 : 0.72);
 
   context.fillStyle = "rgba(8, 58, 79, 0.82)";
   context.beginPath();
@@ -286,11 +288,11 @@ function drawCurrentIndicator() {
     indicatorX + indicatorHeight * 1.2,
     strengthY
   );
-  if (player.isInSafeZone) {
-    context.fillStyle = "#b9f17e";
+  if (showStatus) {
+    context.fillStyle = riverCrossed ? "#ffe28a" : "#b9f17e";
     context.font = `bold ${Math.max(8, directionFontSize * 0.72)}px system-ui, sans-serif`;
     context.fillText(
-      "SAFE ZONE: CURRENT OFF",
+      riverCrossed ? "RIVER CROSSED!" : "SAFE ZONE: CURRENT OFF",
       indicatorX + indicatorHeight * 1.2,
       indicatorY + indicatorHeight * 0.81
     );
@@ -492,6 +494,20 @@ function updateSafeZoneState() {
     player.collisionFlashUntil = 0;
     player.isColliding = false;
     collisionWasActive = false;
+  }
+}
+
+function updateRiverCrossing(time) {
+  if (riverCrossed) {
+    return;
+  }
+
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const centerX = player.x + player.width * scale / 2;
+  const playerBottom = player.y + (player.height + 6) * scale;
+  const destinationLandEdge = getShoreY("top", centerX, time) - 9;
+  if (playerBottom <= destinationLandEdge) {
+    riverCrossed = true;
   }
 }
 
@@ -792,6 +808,7 @@ function render(time) {
   updatePlayer(deltaSeconds, time);
   updateSafeZoneState();
   updateCollisionResponse(time);
+  updateRiverCrossing(time);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
