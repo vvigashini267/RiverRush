@@ -19,8 +19,38 @@ const player = {
   x: 0,
   y: 0,
   width: 44,
-  height: 64
+  height: 64,
+  speed: 280
 };
+
+const pressedKeys = new Set();
+const movementKeys = new Set([
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "w",
+  "a",
+  "s",
+  "d"
+]);
+let previousFrameTime = null;
+
+window.addEventListener("keydown", function (event) {
+  const key = event.key.toLowerCase();
+  if (movementKeys.has(key)) {
+    event.preventDefault();
+    pressedKeys.add(key);
+  }
+});
+
+window.addEventListener("keyup", function (event) {
+  pressedKeys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", function () {
+  pressedKeys.clear();
+});
 
 function getShoreY(side, x, time) {
   const isTopBank = side === "top";
@@ -266,7 +296,41 @@ function drawPlayer() {
   context.fill();
 }
 
+function updatePlayer(deltaSeconds) {
+  let horizontal = 0;
+  let vertical = 0;
+
+  if (pressedKeys.has("arrowleft") || pressedKeys.has("a")) {
+    horizontal -= 1;
+  }
+  if (pressedKeys.has("arrowright") || pressedKeys.has("d")) {
+    horizontal += 1;
+  }
+  if (pressedKeys.has("arrowup") || pressedKeys.has("w")) {
+    vertical -= 1;
+  }
+  if (pressedKeys.has("arrowdown") || pressedKeys.has("s")) {
+    vertical += 1;
+  }
+
+  const directionLength = Math.hypot(horizontal, vertical);
+  if (directionLength === 0) {
+    return;
+  }
+
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const distance = player.speed * scale * deltaSeconds / directionLength;
+  player.x += horizontal * distance;
+  player.y += vertical * distance;
+}
+
 function render(time) {
+  const deltaSeconds = previousFrameTime === null
+    ? 0
+    : Math.min((time - previousFrameTime) / 1000, 0.05);
+  previousFrameTime = time;
+  updatePlayer(deltaSeconds);
+
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
   drawBank("top", time);
