@@ -35,6 +35,9 @@ const movementKeys = new Set([
   "d"
 ]);
 let previousFrameTime = null;
+let currentDirection = 1;
+let currentChangedAt = null;
+const currentChangeInterval = 5000;
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
@@ -51,6 +54,21 @@ window.addEventListener("keyup", function (event) {
 window.addEventListener("blur", function () {
   pressedKeys.clear();
 });
+
+function updateCurrentDirection(time) {
+  if (currentChangedAt === null) {
+    currentChangedAt = time;
+    return;
+  }
+
+  const changes = Math.floor((time - currentChangedAt) / currentChangeInterval);
+  if (changes > 0) {
+    if (changes % 2 === 1) {
+      currentDirection *= -1;
+    }
+    currentChangedAt += changes * currentChangeInterval;
+  }
+}
 
 function getShoreY(side, x, time) {
   const isTopBank = side === "top";
@@ -138,6 +156,74 @@ function drawWater(time) {
       context.stroke();
     }
   }
+}
+
+function drawCurrentArrows(time) {
+  const arrowLength = Math.min(38, canvasWidth * 0.08);
+  const trackLength = canvasWidth + arrowLength;
+  const spacing = trackLength / 3;
+  const travel = (time * 0.06) % trackLength;
+  const direction = currentDirection;
+
+  context.strokeStyle = "rgba(226, 255, 250, 0.58)";
+  context.lineWidth = Math.max(1.5, canvasWidth * 0.003);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  for (let lane = 0; lane < 3; lane += 1) {
+    const x = (lane * spacing + direction * travel + trackLength) % trackLength - arrowLength;
+    const y = canvasHeight * (0.39 + lane * 0.11);
+    const tipX = x + direction * arrowLength;
+    const headSize = Math.min(7, arrowLength * 0.22);
+
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(tipX, y);
+    context.moveTo(tipX - direction * headSize, y - headSize);
+    context.lineTo(tipX, y);
+    context.lineTo(tipX - direction * headSize, y + headSize);
+    context.stroke();
+  }
+}
+
+function drawCurrentIndicator() {
+  const indicatorWidth = Math.min(canvasWidth * 0.78, 250);
+  const indicatorHeight = Math.min(44, Math.max(30, canvasHeight * 0.12));
+  const indicatorX = (canvasWidth - indicatorWidth) / 2;
+  const indicatorY = (canvasHeight - indicatorHeight) / 2;
+  const centerY = indicatorY + indicatorHeight / 2;
+
+  context.fillStyle = "rgba(8, 58, 79, 0.82)";
+  context.beginPath();
+  context.roundRect(indicatorX, indicatorY, indicatorWidth, indicatorHeight, indicatorHeight / 2);
+  context.fill();
+  context.strokeStyle = "rgba(219, 251, 245, 0.8)";
+  context.lineWidth = 1.5;
+  context.stroke();
+
+  const arrowX = indicatorX + indicatorHeight * 0.68;
+  const arrowSize = indicatorHeight * 0.2;
+  context.strokeStyle = "#e7fffb";
+  context.lineWidth = Math.max(1.5, indicatorHeight * 0.07);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.beginPath();
+  context.moveTo(arrowX - currentDirection * arrowSize, centerY);
+  context.lineTo(arrowX + currentDirection * arrowSize, centerY);
+  context.moveTo(arrowX + currentDirection * arrowSize * 0.25, centerY - arrowSize * 0.7);
+  context.lineTo(arrowX + currentDirection * arrowSize, centerY);
+  context.lineTo(arrowX + currentDirection * arrowSize * 0.25, centerY + arrowSize * 0.7);
+  context.stroke();
+
+  context.fillStyle = "#f1fffc";
+  context.font = `bold ${Math.min(14, Math.max(9, indicatorWidth * 0.06))}px system-ui, sans-serif`;
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(
+    currentDirection > 0 ? "CURRENT: RIGHT" : "CURRENT: LEFT",
+    indicatorX + indicatorHeight * 1.2,
+    centerY
+  );
 }
 
 function drawBank(side, time) {
@@ -364,12 +450,15 @@ function render(time) {
     ? 0
     : Math.min((time - previousFrameTime) / 1000, 0.05);
   previousFrameTime = time;
+  updateCurrentDirection(time);
   updatePlayer(deltaSeconds);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
+  drawCurrentArrows(time);
   drawBank("top", time);
   drawBank("bottom", time);
+  drawCurrentIndicator();
   drawPlayer();
   window.requestAnimationFrame(render);
 }
