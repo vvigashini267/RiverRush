@@ -21,7 +21,8 @@ const player = {
   width: 44,
   height: 64,
   speed: 280,
-  currentDrift: 0
+  currentDrift: 0,
+  isColliding: false
 };
 
 const pressedKeys = new Set();
@@ -296,6 +297,41 @@ function updateObstacles(deltaSeconds) {
       obstacle.x = nextX;
     }
   });
+}
+
+function detectPlayerObstacleCollision() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const playerLeft = player.x;
+  const playerRight = player.x + player.width * scale;
+  const playerTop = player.y;
+  const playerBottom = player.y + player.height * scale;
+  let hasCollision = false;
+
+  obstacles.forEach(function (obstacle) {
+    const width = obstacle.width * scale;
+    const height = obstacle.height * scale;
+    const cosine = Math.abs(Math.cos(obstacle.rotation));
+    const sine = Math.abs(Math.sin(obstacle.rotation));
+    const halfWidth = (width * cosine + height * sine) / 2;
+    const halfHeight = (width * sine + height * cosine) / 2;
+    const centerX = obstacle.x * canvasWidth;
+    const centerY = obstacle.y * canvasHeight;
+    const obstacleLeft = centerX - halfWidth;
+    const obstacleRight = centerX + halfWidth;
+    const obstacleTop = centerY - halfHeight;
+    const obstacleBottom = centerY + halfHeight;
+
+    if (
+      playerLeft <= obstacleRight
+      && playerRight >= obstacleLeft
+      && playerTop <= obstacleBottom
+      && playerBottom >= obstacleTop
+    ) {
+      hasCollision = true;
+    }
+  });
+
+  return hasCollision;
 }
 
 function drawObstacle(obstacle, scale) {
@@ -628,6 +664,7 @@ function render(time) {
   updateCurrentStrength(time, deltaSeconds);
   updateObstacles(deltaSeconds);
   updatePlayer(deltaSeconds, time);
+  player.isColliding = detectPlayerObstacleCollision();
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
