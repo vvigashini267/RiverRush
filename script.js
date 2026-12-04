@@ -96,6 +96,24 @@ let gameTimerStartedAt = null;
 let gameTimerRunning = false;
 const damageRecoveryDuration = 1.5;
 const obstacles = [];
+const powerUpDefinitions = {
+  shield: { label: "SHIELD", duration: 18, color: "#43d7f2" },
+  speedBoost: { label: "SPEED BOOST", duration: 8, color: "#ffc64d" },
+  currentProtection: { label: "CURRENT PROTECTION", duration: 10, color: "#c28bff" }
+};
+const activePowerUps = {
+  shield: 0,
+  speedBoost: 0,
+  currentProtection: 0
+};
+const powerUps = [];
+const maximumPowerUpsOnScreen = 2;
+const powerUpLifetime = 18;
+const powerUpSpawnDelayMinimum = 6500;
+const powerUpSpawnDelayMaximum = 10500;
+let nextPowerUpSpawnAt = null;
+let powerUpMessage = "";
+let powerUpMessageUntil = 0;
 const safeZones = [
   { x: 0.34, y: 0.32, width: 170, height: 80 },
   { x: 0.66, y: 0.68, width: 170, height: 80 }
@@ -203,10 +221,148 @@ function generateObstacles() {
   }
 }
 
+function trySpawnPowerUp() {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const radius = randomBetween(16, 19);
+  const radiusPixels = radius * scale;
+  const bankMargin = Math.max(14, 24 * scale);
+  const edgeMargin = Math.max(8, 10 * scale);
+  const minimumX = radiusPixels + edgeMargin;
+  const maximumX = canvasWidth - radiusPixels - edgeMargin;
+  const minimumY = canvasHeight * 0.25 + radiusPixels + bankMargin;
+  const maximumY = canvasHeight * 0.75 - radiusPixels - bankMargin;
+  if (maximumX <= minimumX || maximumY <= minimumY) {
+    return false;
+  }
+
+  const playerCenterX = player.x + player.width * scale / 2;
+  const playerCenterY = player.y + (player.height + 6) * scale / 2;
+  const typeNames = Object.keys(powerUpDefinitions);
+
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    const centerX = randomBetween(minimumX, maximumX);
+    const centerY = randomBetween(minimumY, maximumY);
+    const overlapsPlayer = Math.abs(centerX - playerCenterX)
+        < radiusPixels + player.width * scale / 2 + 18 * scale
+      && Math.abs(centerY - playerCenterY)
+        < radiusPixels + (player.height + 6) * scale / 2 + 18 * scale;
+    if (overlapsPlayer) {
+      continue;
+    }
+
+    const overlapsSafeZone = safeZones.some(function (zone) {
+      return Math.abs(centerX - zone.x * canvasWidth)
+          < radiusPixels + zone.width * scale / 2 + 18 * scale
+        && Math.abs(centerY - zone.y * canvasHeight)
+          < radiusPixels + zone.height * scale / 2 + 14 * scale;
+    });
+    if (overlapsSafeZone) {
+      continue;
+    }
+
+    const overlapsObstacle = obstacles.some(function (obstacle) {
+      const halfExtents = getObstacleHalfExtents(obstacle, scale);
+      return Math.abs(centerX - obstacle.x * canvasWidth)
+          < radiusPixels + halfExtents.width + 16 * scale
+        && Math.abs(centerY - obstacle.y * canvasHeight)
+          < radiusPixels + halfExtents.height + 14 * scale;
+    });
+    if (overlapsObstacle) {
+      continue;
+    }
+
+    const overlapsPowerUp = powerUps.some(function (powerUp) {
+      return Math.hypot(
+        centerX - powerUp.x * canvasWidth,
+        centerY - powerUp.y * canvasHeight
+      ) < radiusPixels + powerUp.radius * scale + 24 * scale;
+    });
+    if (overlapsPowerUp) {
+      continue;
+    }
+
+    powerUps.push({
+      type: typeNames[Math.floor(Math.random() * typeNames.length)],
+      x: centerX / canvasWidth,
+      y: centerY / canvasHeight,
+      radius,
+      remainingLife: powerUpLifetime
+    });
+    return true;
+  }
+
+  return false;
+}
+
+function activatePowerUp(type, time) {
+  activePowerUps[type] = powerUpDefinitions[type].duration;
+  powerUpMessage = type === "shield"
+    ? "SHIELD COLLECTED!"
+    : type === "speedBoost"
+      ? "SPEED BOOST ON!"
+      : "CURRENT PROTECTED!";
+  powerUpMessageUntil = time + 2200;
+}
+
+function collectPowerUps(time) {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const playerLeft = player.x;
+  const playerTop = player.y;
+  const playerRight = playerLeft + player.width * scale;
+  const playerBottom = playerTop + player.height * scale;
+
+  for (let index = powerUps.length - 1; index >= 0; index -= 1) {
+    const powerUp = powerUps[index];
+    const centerX = powerUp.x * canvasWidth;
+    const centerY = powerUp.y * canvasHeight;
+    const closestX = Math.max(playerLeft, Math.min(centerX, playerRight));
+    const closestY = Math.max(playerTop, Math.min(centerY, playerBottom));
+    const radius = powerUp.radius * scale;
+    if ((centerX - closestX) ** 2 + (centerY - closestY) ** 2 <= radius ** 2) {
+      activatePowerUp(powerUp.type, time);
+      powerUps.splice(index, 1);
+    }
+  }
+}
+
+function updatePowerUps(time, deltaSeconds) {
+  Object.keys(activePowerUps).forEach(function (type) {
+    activePowerUps[type] = Math.max(0, activePowerUps[type] - deltaSeconds);
+  });
+
+  for (let index = powerUps.length - 1; index >= 0; index -= 1) {
+    powerUps[index].remainingLife -= deltaSeconds;
+    if (powerUps[index].remainingLife <= 0) {
+      powerUps.splice(index, 1);
+    }
+  }
+
+  if (lives === 0 || riverCrossed || !gameTimerRunning) {
+    return;
+  }
+
+  if (nextPowerUpSpawnAt === null) {
+    nextPowerUpSpawnAt = time + randomBetween(3500, 6000);
+  }
+  if (time >= nextPowerUpSpawnAt) {
+    if (powerUps.length >= maximumPowerUpsOnScreen || !trySpawnPowerUp()) {
+      nextPowerUpSpawnAt = time + 2500;
+    } else {
+      nextPowerUpSpawnAt = time + randomBetween(
+        powerUpSpawnDelayMinimum,
+        powerUpSpawnDelayMaximum
+      );
+    }
+  }
+
+  collectPowerUps(time);
+}
+
 function startGameTimer() {
   if (gameTimerStartedAt === null && lives > 0 && !riverCrossed) {
     gameTimerStartedAt = performance.now();
     gameTimerRunning = true;
+    nextPowerUpSpawnAt = gameTimerStartedAt + randomBetween(3500, 6000);
   }
 }
 
@@ -508,6 +664,81 @@ function drawCurrentIndicator(time) {
   });
 }
 
+function drawPowerUpHUD(time) {
+  const activeEffects = Object.keys(activePowerUps)
+    .filter(function (type) {
+      return activePowerUps[type] > 0;
+    })
+    .map(function (type) {
+      return {
+        text: `${powerUpDefinitions[type].label}: ${Math.ceil(activePowerUps[type])}s`,
+        color: powerUpDefinitions[type].color
+      };
+    });
+  const messageActive = time < powerUpMessageUntil && powerUpMessage !== "";
+  if (activeEffects.length === 0 && !messageActive) {
+    return;
+  }
+
+  const lines = [];
+  if (activeEffects.length > 0) {
+    lines.push({ text: "ACTIVE POWER-UPS", color: "#f1fffc", bold: true });
+    activeEffects.forEach(function (effect) {
+      lines.push({ text: effect.text, color: effect.color, bold: false });
+    });
+  }
+  if (messageActive) {
+    lines.push({ text: powerUpMessage, color: "#ffe28a", bold: true });
+  }
+
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  const destinationLabelWidth = Math.min(canvasWidth * 0.3, 170);
+  const destinationLabelX = (canvasWidth - destinationLabelWidth) / 2;
+  const playerCenterX = player.x + player.width * scale / 2;
+  const placeRight = playerCenterX < canvasWidth / 2;
+  const panelX = placeRight
+    ? destinationLabelX + destinationLabelWidth + 8
+    : 8;
+  const panelMaximumWidth = placeRight
+    ? canvasWidth - panelX - 8
+    : destinationLabelX - panelX - 8;
+  const panelWidth = Math.max(0, Math.min(230, panelMaximumWidth));
+  if (panelWidth < 70) {
+    return;
+  }
+
+  const padding = Math.max(4, Math.min(7, canvasWidth * 0.016));
+  const lineHeight = Math.max(10, Math.min(17, canvasWidth * 0.023));
+  const panelHeight = lines.length * lineHeight + padding * 2;
+  const panelY = canvasHeight - panelHeight - 8;
+  context.fillStyle = "rgba(8, 58, 79, 0.86)";
+  context.beginPath();
+  context.roundRect(panelX, panelY, panelWidth, panelHeight, 8);
+  context.fill();
+  context.strokeStyle = "rgba(219, 251, 245, 0.8)";
+  context.lineWidth = 1;
+  context.stroke();
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+
+  const textWidth = panelWidth - padding * 2;
+  lines.forEach(function (line, index) {
+    let fontSize = Math.min(13, Math.max(7, canvasWidth * 0.019));
+    context.font = `${line.bold ? "bold" : "600"} ${fontSize}px system-ui, sans-serif`;
+    while (context.measureText(line.text).width > textWidth && fontSize > 6) {
+      fontSize -= 0.5;
+      context.font = `${line.bold ? "bold" : "600"} ${fontSize}px system-ui, sans-serif`;
+    }
+    context.fillStyle = line.color;
+    context.fillText(
+      line.text,
+      panelX + padding,
+      panelY + padding + lineHeight * (index + 0.5),
+      textWidth
+    );
+  });
+}
+
 function drawLives() {
   const badgeWidth = Math.min(150, Math.max(100, canvasWidth * 0.2));
   const badgeHeight = Math.max(26, Math.min(38, canvasHeight * 0.08));
@@ -676,7 +907,15 @@ function updateCollisionResponse(time) {
   if (player.isColliding && !collisionWasActive) {
     player.collisionSlowRemaining = 0.7;
     player.collisionFlashUntil = time + 700;
-    if (lives > 0 && player.damageRecoveryRemaining <= 0) {
+    if (lives > 0 && activePowerUps.shield > 0) {
+      activePowerUps.shield = 0;
+      player.damageRecoveryRemaining = Math.max(
+        player.damageRecoveryRemaining,
+        damageRecoveryDuration
+      );
+      powerUpMessage = "SHIELD BLOCKED HIT!";
+      powerUpMessageUntil = time + 2200;
+    } else if (lives > 0 && player.damageRecoveryRemaining <= 0) {
       lives -= 1;
       player.damageRecoveryRemaining = damageRecoveryDuration;
     }
@@ -778,6 +1017,69 @@ function drawObstacles() {
   });
 }
 
+function drawPowerUps(time) {
+  const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
+  powerUps.forEach(function (powerUp) {
+    const definition = powerUpDefinitions[powerUp.type];
+    const radius = powerUp.radius * scale;
+    const centerX = powerUp.x * canvasWidth;
+    const centerY = powerUp.y * canvasHeight;
+    const pulse = 1 + Math.sin(time / 180 + centerX) * 0.06;
+    context.save();
+    context.translate(centerX, centerY);
+    context.scale(pulse, pulse);
+    context.shadowColor = definition.color;
+    context.shadowBlur = Math.max(4, radius * 0.8);
+    context.fillStyle = definition.color;
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(8, 58, 79, 0.76)";
+    context.beginPath();
+    context.arc(0, 0, radius * 0.68, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#f4fffc";
+    context.lineWidth = Math.max(1, scale * 2);
+    context.lineCap = "round";
+    context.lineJoin = "round";
+
+    if (powerUp.type === "shield") {
+      context.beginPath();
+      context.moveTo(0, -radius * 0.48);
+      context.lineTo(radius * 0.38, -radius * 0.3);
+      context.lineTo(radius * 0.3, radius * 0.2);
+      context.lineTo(0, radius * 0.48);
+      context.lineTo(-radius * 0.3, radius * 0.2);
+      context.lineTo(-radius * 0.38, -radius * 0.3);
+      context.closePath();
+      context.stroke();
+    } else if (powerUp.type === "speedBoost") {
+      context.fillStyle = "#fff3c9";
+      context.beginPath();
+      context.moveTo(radius * 0.12, -radius * 0.48);
+      context.lineTo(-radius * 0.25, radius * 0.04);
+      context.lineTo(-radius * 0.02, radius * 0.04);
+      context.lineTo(-radius * 0.15, radius * 0.45);
+      context.lineTo(radius * 0.28, -radius * 0.12);
+      context.lineTo(radius * 0.04, -radius * 0.12);
+      context.closePath();
+      context.fill();
+    } else {
+      context.beginPath();
+      context.moveTo(-radius * 0.46, -radius * 0.12);
+      context.quadraticCurveTo(-radius * 0.25, -radius * 0.36, 0, -radius * 0.12);
+      context.quadraticCurveTo(radius * 0.25, radius * 0.12, radius * 0.46, -radius * 0.12);
+      context.moveTo(-radius * 0.46, radius * 0.2);
+      context.quadraticCurveTo(-radius * 0.25, -radius * 0.04, 0, radius * 0.2);
+      context.quadraticCurveTo(radius * 0.25, radius * 0.44, radius * 0.46, radius * 0.2);
+      context.stroke();
+    }
+
+    context.restore();
+  });
+}
+
 function updateSafeZoneState() {
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
   const centerX = player.x + player.width * scale / 2;
@@ -831,6 +1133,12 @@ function beginNextLevel(time) {
   collisionWasActive = false;
 
   generateObstacles();
+  powerUps.length = 0;
+  nextPowerUpSpawnAt = gameTimerRunning
+    ? time + randomBetween(3000, 5500)
+    : null;
+  powerUpMessage = "";
+  powerUpMessageUntil = 0;
 }
 
 function updateRiverCrossing(time) {
@@ -1144,18 +1452,26 @@ function updatePlayer(deltaSeconds, time) {
   const centerY = player.y + player.height * scale / 2;
   const inRiver = centerY > getShoreY("top", centerX, time) + 7
     && centerY < getShoreY("bottom", centerX, time) - 7;
-  const targetDrift = inRiver && !player.isInSafeZone
+  const currentProtectionActive = activePowerUps.currentProtection > 0;
+  const targetDrift = inRiver && !player.isInSafeZone && !currentProtectionActive
     ? currentDirection * player.speed * scale
       * currentStrengthLevels[currentStrengthIndex].playerDrift
       * getCurrentStrengthMultiplier()
     : 0;
   const driftTransition = 1 - Math.exp(-6 * deltaSeconds);
-  player.currentDrift += (targetDrift - player.currentDrift) * driftTransition;
+  if (currentProtectionActive) {
+    player.currentDrift = 0;
+  } else {
+    player.currentDrift += (targetDrift - player.currentDrift) * driftTransition;
+  }
 
   const movementMultiplier = player.collisionSlowRemaining > 0 ? 0.3 : 1;
   player.collisionSlowRemaining = Math.max(0, player.collisionSlowRemaining - deltaSeconds);
   player.damageRecoveryRemaining = Math.max(0, player.damageRecoveryRemaining - deltaSeconds);
-  const inputSpeed = directionLength > 0 ? player.speed * scale / directionLength : 0;
+  const speedMultiplier = activePowerUps.speedBoost > 0 ? 1.5 : 1;
+  const inputSpeed = directionLength > 0
+    ? player.speed * speedMultiplier * scale / directionLength
+    : 0;
   const horizontalDistance = (horizontal * inputSpeed + player.currentDrift) * deltaSeconds * movementMultiplier;
   const verticalDistance = vertical * inputSpeed * deltaSeconds * movementMultiplier;
   const maxX = Math.max(0, canvasWidth - player.width * scale);
@@ -1174,6 +1490,7 @@ function render(time) {
   updateObstacles(deltaSeconds);
   updatePlayer(deltaSeconds, time);
   updateSafeZoneState();
+  updatePowerUps(time, deltaSeconds);
   updateCollisionResponse(time);
   updateRiverCrossing(time);
   updateGameTimer(time);
@@ -1184,12 +1501,14 @@ function render(time) {
   drawBank("top", time);
   drawBank("bottom", time);
   drawObstacles();
+  drawPowerUps(time);
   drawSafeZones();
   drawLives();
   drawScore();
   drawGameTimer();
   drawCurrentIndicator(time);
   drawPlayer(time);
+  drawPowerUpHUD(time);
   window.requestAnimationFrame(render);
 }
 
