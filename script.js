@@ -22,7 +22,9 @@ const player = {
   height: 64,
   speed: 280,
   currentDrift: 0,
-  isColliding: false
+  isColliding: false,
+  collisionSlowRemaining: 0,
+  collisionFlashUntil: 0
 };
 
 const pressedKeys = new Set();
@@ -50,6 +52,7 @@ let currentStrengthChangedAt = null;
 let currentFlowSpeed = 0;
 let currentFlowOffset = 0;
 const currentStrengthChangeInterval = 4000;
+let collisionWasActive = false;
 const obstacles = [
   { type: "log", x: 0.18, y: 0.35, width: 110, height: 26, rotation: -0.08, speed: 42 },
   { type: "rock", x: 0.49, y: 0.35, width: 38, height: 28, rotation: -0.12, speed: -26 },
@@ -334,6 +337,15 @@ function detectPlayerObstacleCollision() {
   return hasCollision;
 }
 
+function updateCollisionResponse(time) {
+  player.isColliding = detectPlayerObstacleCollision();
+  if (player.isColliding && !collisionWasActive) {
+    player.collisionSlowRemaining = 0.7;
+    player.collisionFlashUntil = time + 700;
+  }
+  collisionWasActive = player.isColliding;
+}
+
 function drawObstacle(obstacle, scale) {
   const width = obstacle.width * scale;
   const height = obstacle.height * scale;
@@ -531,7 +543,11 @@ function drawBank(side, time) {
   context.fillText(isTopBank ? "DESTINATION" : "START", labelX + labelWidth / 2, labelY + labelHeight / 2);
 }
 
-function drawPlayer() {
+function drawPlayer(time) {
+  if (time < player.collisionFlashUntil && Math.floor(time / 90) % 2 === 0) {
+    return;
+  }
+
   const scale = Math.min(canvasWidth / 800, canvasHeight / 600);
   const centerX = player.x + player.width * scale / 2;
   const top = player.y;
@@ -646,9 +662,11 @@ function updatePlayer(deltaSeconds, time) {
   const driftTransition = 1 - Math.exp(-6 * deltaSeconds);
   player.currentDrift += (targetDrift - player.currentDrift) * driftTransition;
 
+  const movementMultiplier = player.collisionSlowRemaining > 0 ? 0.3 : 1;
+  player.collisionSlowRemaining = Math.max(0, player.collisionSlowRemaining - deltaSeconds);
   const inputSpeed = directionLength > 0 ? player.speed * scale / directionLength : 0;
-  const horizontalDistance = (horizontal * inputSpeed + player.currentDrift) * deltaSeconds;
-  const verticalDistance = vertical * inputSpeed * deltaSeconds;
+  const horizontalDistance = (horizontal * inputSpeed + player.currentDrift) * deltaSeconds * movementMultiplier;
+  const verticalDistance = vertical * inputSpeed * deltaSeconds * movementMultiplier;
   const maxX = Math.max(0, canvasWidth - player.width * scale);
   const maxY = Math.max(0, canvasHeight - (player.height + 6) * scale);
   player.x = Math.max(0, Math.min(maxX, player.x + horizontalDistance));
@@ -664,7 +682,7 @@ function render(time) {
   updateCurrentStrength(time, deltaSeconds);
   updateObstacles(deltaSeconds);
   updatePlayer(deltaSeconds, time);
-  player.isColliding = detectPlayerObstacleCollision();
+  updateCollisionResponse(time);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawWater(time);
@@ -673,7 +691,7 @@ function render(time) {
   drawBank("bottom", time);
   drawObstacles();
   drawCurrentIndicator();
-  drawPlayer();
+  drawPlayer(time);
   window.requestAnimationFrame(render);
 }
 
