@@ -28,6 +28,10 @@ const victoryScore = document.querySelector("#victory-score");
 const victoryLevel = document.querySelector("#victory-level");
 const victoryTime = document.querySelector("#victory-time");
 const victoryPlayAgainButton = document.querySelector("#victory-play-again-button");
+const touchControls = document.querySelector("#touch-controls");
+const touchDirectionButtons = touchControls instanceof HTMLElement
+  ? Array.from(touchControls.querySelectorAll("button[data-direction]"))
+  : [];
 
 if (!(soundToggle instanceof HTMLButtonElement)) {
   throw new Error("The River Rush sound control was not found.");
@@ -60,6 +64,15 @@ if (
 ) {
   throw new Error("The River Rush victory screen controls were not found.");
 }
+if (
+  !(touchControls instanceof HTMLElement)
+  || touchDirectionButtons.length !== 4
+  || touchDirectionButtons.some(function (button) {
+    return !(button instanceof HTMLButtonElement);
+  })
+) {
+  throw new Error("The River Rush touch movement controls were not found.");
+}
 
 let canvasWidth = 0;
 let canvasHeight = 0;
@@ -80,6 +93,17 @@ const player = {
 };
 
 const pressedKeys = new Set();
+const swipeKeys = new Set();
+const swipeReleaseTimers = new Map();
+const touchDirectionKeyMap = {
+  up: "arrowup",
+  down: "arrowdown",
+  left: "arrowleft",
+  right: "arrowright"
+};
+const swipeThreshold = 28;
+const swipeStepDuration = 220;
+let activeCanvasSwipe = null;
 const movementKeys = new Set([
   "arrowup",
   "arrowdown",
@@ -617,7 +641,7 @@ function endGame() {
   gamePaused = false;
   gameTimerRunning = false;
   pauseStartedAt = null;
-  pressedKeys.clear();
+  clearMovementInputs();
   pauseScreen.hidden = true;
   pauseToggle.hidden = true;
   finalScore.textContent = String(score);
@@ -647,7 +671,7 @@ function winGame() {
   gamePaused = false;
   gameTimerRunning = false;
   pauseStartedAt = null;
-  pressedKeys.clear();
+  clearMovementInputs();
   pauseScreen.hidden = true;
   gameOverScreen.hidden = true;
   pauseToggle.hidden = true;
@@ -704,6 +728,220 @@ function getCurrentChangeInterval() {
   );
 }
 
+function clearSwipeMovement() {
+  swipeReleaseTimers.forEach(function (timer) {
+    window.clearTimeout(timer);
+  });
+  swipeReleaseTimers.clear();
+  swipeKeys.clear();
+  activeCanvasSwipe = null;
+}
+
+function clearMovementInputs() {
+  pressedKeys.clear();
+  clearSwipeMovement();
+  touchDirectionButtons.forEach(function (button) {
+    button.setAttribute("aria-pressed", "false");
+  });
+}
+
+function startMovementInput(key) {
+  if (!gameStarted || gamePaused || gameOver || gameWon || riverCrossed) {
+    return false;
+  }
+
+  if (!pressedKeys.has(key)) {
+    pressedKeys.add(key);
+    startGameTimer();
+    startAudioAfterInteraction();
+  }
+  return true;
+}
+
+function queueSwipeMovement(key) {
+  if (!gameStarted || gamePaused || gameOver || gameWon || riverCrossed) {
+    return;
+  }
+
+  clearSwipeMovement();
+  swipeKeys.add(key);
+  startGameTimer();
+  startAudioAfterInteraction();
+  swipeReleaseTimers.set(key, window.setTimeout(function () {
+    swipeKeys.delete(key);
+    swipeReleaseTimers.delete(key);
+  }, swipeStepDuration));
+}
+
+function bindTouchDirectionButton(button) {
+  const key = touchDirectionKeyMap[button.dataset.direction];
+  if (!key) {
+    throw new Error("A River Rush touch control has an invalid direction.");
+  }
+
+  let activePointerId = null;
+  let activeTouchIdentifier = null;
+  const press = function () {
+    if (!startMovementInput(key)) {
+      return false;
+    }
+    button.setAttribute("aria-pressed", "true");
+    return true;
+  };
+  const release = function () {
+    pressedKeys.delete(key);
+    button.setAttribute("aria-pressed", "false");
+  };
+
+  if (window.PointerEvent) {
+    button.addEventListener("pointerdown", function (event) {
+      if (!event.isPrimary || activePointerId !== null) {
+        return;
+      }
+      if (event.pointerType === "touch" && event.cancelable) {
+        event.preventDefault();
+      }
+      if (!press()) {
+        return;
+      }
+
+      activePointerId = event.pointerId;
+      if (event.isTrusted && typeof button.setPointerCapture === "function") {
+        button.setPointerCapture(event.pointerId);
+      }
+    });
+
+    const releasePointer = function (event) {
+      if (activePointerId !== event.pointerId) {
+        return;
+      }
+      activePointerId = null;
+      if (event.pointerType === "touch" && event.cancelable) {
+        event.preventDefault();
+      }
+      release();
+    };
+    button.addEventListener("pointerup", releasePointer);
+    button.addEventListener("pointercancel", releasePointer);
+    button.addEventListener("lostpointercapture", releasePointer);
+    return;
+  }
+
+  button.addEventListener("touchstart", function (event) {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+    if (activeTouchIdentifier !== null || event.changedTouches.length === 0 || !press()) {
+      return;
+    }
+    activeTouchIdentifier = event.changedTouches[0].identifier;
+  }, { passive: false });
+
+  const releaseTouch = function (event) {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+    for (let index = 0; index < event.changedTouches.length; index += 1) {
+      if (event.changedTouches[index].identifier === activeTouchIdentifier) {
+        activeTouchIdentifier = null;
+        release();
+        return;
+      }
+    }
+  };
+  button.addEventListener("touchend", releaseTouch, { passive: false });
+  button.addEventListener("touchcancel", releaseTouch, { passive: false });
+}
+
+function beginCanvasSwipe(identifier, clientX, clientY) {
+  if (!gameStarted || gamePaused || gameOver || gameWon || riverCrossed || activeCanvasSwipe) {
+    return false;
+  }
+  activeCanvasSwipe = { identifier, clientX, clientY };
+  return true;
+}
+
+function finishCanvasSwipe(identifier, clientX, clientY) {
+  if (!activeCanvasSwipe || activeCanvasSwipe.identifier !== identifier) {
+    return;
+  }
+
+  const startX = activeCanvasSwipe.clientX;
+  const startY = activeCanvasSwipe.clientY;
+  activeCanvasSwipe = null;
+  const deltaX = clientX - startX;
+  const deltaY = clientY - startY;
+  if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < swipeThreshold) {
+    return;
+  }
+
+  const key = Math.abs(deltaX) > Math.abs(deltaY)
+    ? deltaX > 0 ? "arrowright" : "arrowleft"
+    : deltaY > 0 ? "arrowdown" : "arrowup";
+  queueSwipeMovement(key);
+}
+
+function cancelCanvasSwipe(identifier) {
+  if (activeCanvasSwipe && activeCanvasSwipe.identifier === identifier) {
+    activeCanvasSwipe = null;
+  }
+}
+
+function bindCanvasSwipeControls() {
+  if (window.PointerEvent) {
+    canvas.addEventListener("pointerdown", function (event) {
+      if (!event.isPrimary || (event.pointerType !== "touch" && event.pointerType !== "pen")) {
+        return;
+      }
+      if (event.pointerType === "touch" && event.cancelable) {
+        event.preventDefault();
+      }
+      if (beginCanvasSwipe(event.pointerId, event.clientX, event.clientY)
+        && event.isTrusted
+        && typeof canvas.setPointerCapture === "function") {
+        canvas.setPointerCapture(event.pointerId);
+      }
+    });
+    canvas.addEventListener("pointerup", function (event) {
+      if (event.pointerType === "touch" && event.cancelable) {
+        event.preventDefault();
+      }
+      finishCanvasSwipe(event.pointerId, event.clientX, event.clientY);
+    });
+    canvas.addEventListener("pointercancel", function (event) {
+      cancelCanvasSwipe(event.pointerId);
+    });
+    canvas.addEventListener("lostpointercapture", function (event) {
+      cancelCanvasSwipe(event.pointerId);
+    });
+    return;
+  }
+
+  canvas.addEventListener("touchstart", function (event) {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+    if (event.changedTouches.length > 0) {
+      const touch = event.changedTouches[0];
+      beginCanvasSwipe(touch.identifier, touch.clientX, touch.clientY);
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchend", function (event) {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+    for (let index = 0; index < event.changedTouches.length; index += 1) {
+      const touch = event.changedTouches[index];
+      finishCanvasSwipe(touch.identifier, touch.clientX, touch.clientY);
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchcancel", function (event) {
+    for (let index = 0; index < event.changedTouches.length; index += 1) {
+      cancelCanvasSwipe(event.changedTouches[index].identifier);
+    }
+  }, { passive: false });
+}
+
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
   if (gameStarted && (gameOver || gameWon)) {
@@ -728,9 +966,7 @@ window.addEventListener("keydown", function (event) {
 
   if (gameStarted && movementKeys.has(key)) {
     event.preventDefault();
-    pressedKeys.add(key);
-    startGameTimer();
-    startAudioAfterInteraction();
+    startMovementInput(key);
   }
 });
 
@@ -747,7 +983,7 @@ function pauseGame() {
   updateGameTimer(getGameTime(now));
   gamePaused = true;
   pauseStartedAt = now;
-  pressedKeys.clear();
+  clearMovementInputs();
   pauseScreen.hidden = false;
   pauseToggle.hidden = true;
   updateAmbientAudio();
@@ -814,7 +1050,7 @@ function restartGame() {
   pauseScreen.hidden = true;
   startScreen.hidden = true;
   pauseToggle.hidden = false;
-  pressedKeys.clear();
+  clearMovementInputs();
 
   lives = 3;
   score = 0;
@@ -864,6 +1100,8 @@ pauseToggle.addEventListener("click", pauseGame);
 resumeButton.addEventListener("click", resumeGame);
 playAgainButton.addEventListener("click", restartGame);
 victoryPlayAgainButton.addEventListener("click", restartGame);
+touchDirectionButtons.forEach(bindTouchDirectionButton);
+bindCanvasSwipeControls();
 
 soundToggle.addEventListener("click", function () {
   if (!audioUnavailable) {
@@ -877,7 +1115,7 @@ window.addEventListener("keyup", function (event) {
 });
 
 window.addEventListener("blur", function () {
-  pressedKeys.clear();
+  clearMovementInputs();
 });
 
 function updateCurrentDirection(time) {
@@ -1591,7 +1829,7 @@ function beginNextLevel(time) {
   levelStartMessageUntil = time + levelStartMessageDuration;
   currentChangedAt = time;
   currentStrengthChangedAt = time;
-  pressedKeys.clear();
+  clearMovementInputs();
   positionPlayerAtStart();
 
   player.currentDrift = 0;
@@ -1912,16 +2150,16 @@ function updatePlayer(deltaSeconds, time) {
   let horizontal = 0;
   let vertical = 0;
 
-  if (pressedKeys.has("arrowleft") || pressedKeys.has("a")) {
+  if (pressedKeys.has("arrowleft") || pressedKeys.has("a") || swipeKeys.has("arrowleft")) {
     horizontal -= 1;
   }
-  if (pressedKeys.has("arrowright") || pressedKeys.has("d")) {
+  if (pressedKeys.has("arrowright") || pressedKeys.has("d") || swipeKeys.has("arrowright")) {
     horizontal += 1;
   }
-  if (pressedKeys.has("arrowup") || pressedKeys.has("w")) {
+  if (pressedKeys.has("arrowup") || pressedKeys.has("w") || swipeKeys.has("arrowup")) {
     vertical -= 1;
   }
-  if (pressedKeys.has("arrowdown") || pressedKeys.has("s")) {
+  if (pressedKeys.has("arrowdown") || pressedKeys.has("s") || swipeKeys.has("arrowdown")) {
     vertical += 1;
   }
 

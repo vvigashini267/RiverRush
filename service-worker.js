@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "river-rush-shell-v1";
+const CACHE_NAME = "river-rush-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",

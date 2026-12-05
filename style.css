@@ -36,6 +36,7 @@ h1 {
   width: 100%;
   height: 100%;
   background: #78c9c2;
+  touch-action: none;
 }
 
 .start-screen {
@@ -247,6 +248,58 @@ h1 {
   margin: 0;
 }
 
+.touch-controls {
+  display: none;
+  grid-template-columns: repeat(3, 4rem);
+  grid-template-rows: repeat(2, 4rem);
+  gap: 0.4rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-control {
+  width: 4rem;
+  min-width: 4rem;
+  height: 4rem;
+  min-height: 4rem;
+  padding: 0;
+  border-color: #123b45;
+  border-radius: 0.85rem;
+  background: #f1fffc;
+  box-shadow: 0 0.2rem 0 #8eaaa5;
+  font-size: 1.65rem;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-down {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.touch-control[aria-pressed="true"],
+.touch-control:active {
+  transform: translateY(2px);
+  background: #b9f17e;
+  box-shadow: 0 0.1rem 0 #648c49;
+}
+
 .pause-toggle[hidden] {
   display: none;
 }
@@ -393,5 +446,11 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .victory-screen::before {
     animation: none;
+  }
+}
+
+@media (max-width: 700px), (pointer: coarse), (hover: none) {
+  .touch-controls {
+    display: grid;
   }
 }
